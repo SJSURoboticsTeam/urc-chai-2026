@@ -260,4 +260,21 @@ def test_servo_command_flip_settings_are_independent():
     assert dashboard.servo_to_cmd_vel(0.05, -0.2, flip_forward=True, flip_yaw=False) == (-0.05, -0.2)
     assert dashboard.servo_to_cmd_vel(0.05, -0.2, flip_forward=False, flip_yaw=True) == (0.05, 0.2)
     assert dashboard.servo_to_cmd_vel(0.05, -0.2, flip_forward=False, flip_yaw=False) == (0.05, -0.2)
-    assert dashboard.SERVO_FLIP_FORWARD is True and dashboard.SERVO_FLIP_YAW is False   # current settings
+    assert dashboard.SERVO_FLIP_FORWARD is False and dashboard.SERVO_FLIP_YAW is False   # sensor-side-front defaults
+
+
+def test_voice_event_keeps_known_events_and_trims_fields():
+    ev = dashboard.voice_event({'event': 'CommandAccepted', 'intent': 'FOLLOW', 'confidence': 0.9,
+                                'by_meaning': False, 'text': 'x' * 500, 'slots': {'a': 'b'}})
+    assert ev['event'] == 'CommandAccepted' and ev['intent'] == 'FOLLOW'
+    assert len(ev['text']) == 300 and 'slots' not in ev
+
+
+def test_voice_event_rejects_unknown_or_malformed():
+    assert dashboard.voice_event({'event': 'Nope'}) is None
+    assert dashboard.voice_event(['Heard']) is None
+    assert dashboard.voice_event({}) is None
+
+
+def test_autonomy_is_not_flipped_by_default():
+    assert dashboard.autonomy_to_cmd_vel(0.1, 0.2, 0.3) == (0.1, 0.2, 0.3)

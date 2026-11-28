@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the robot dashboard in the rover container (host networking, Zenoh overlay).
+# Start the robot dashboard as the `dashboard` service of docker-compose.robot.yml (host networking, Zenoh).
 #
 # Usage:
 #   scripts/dashboard.sh            # start in background, print URL and token
@@ -51,12 +51,12 @@ export DASHBOARD_VIEW_TOKEN
 TS_IP="$(tailscale ip -4 2>/dev/null | head -1 || true)"
 HOST_BIND="${DASHBOARD_HOST:-${TS_IP:-127.0.0.1}}"
 
-docker compose -f docker-compose.yml -f docker-compose.zenoh.yml run -d --rm --name "$NAME" \
+COMPOSE_FILE=docker-compose.robot.yml docker compose --profile dashboard run -d --rm --no-deps --name "$NAME" \
   -e DASHBOARD_HOST="$HOST_BIND" \
   -e DASHBOARD_PORT="$PORT" \
-  ${DASHBOARD_TOKEN:+-e DASHBOARD_TOKEN="$DASHBOARD_TOKEN"} \
+  -e DASHBOARD_TOKEN="$DASHBOARD_TOKEN" \
   -e DASHBOARD_VIEW_TOKEN="$DASHBOARD_VIEW_TOKEN" \
-  intel-sys-rover bash -c 'source /opt/ros/humble/setup.bash && source /workspaces/intel_sys/install/setup.bash && exec python3 /workspaces/intel_sys/scripts/dashboard/dashboard.py' >/dev/null
+  dashboard >/dev/null
 
 sleep 6
 echo "dashboard bound to ${HOST_BIND}:${PORT}"

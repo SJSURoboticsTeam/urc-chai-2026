@@ -1,0 +1,3 @@
+[submodule "audio_recog"]
+	path = audio_recog
+	url = https://github.com/ahmad-kad/audio_recog

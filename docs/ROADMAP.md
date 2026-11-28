@@ -6,7 +6,7 @@ Goal: autonomous driving on one localization chain, **Point-LIO** (LiDAR-inertia
 
 - **On the robot (since 2026-11-23):** Point-LIO → RTAB-Map → Nav2. A 21.5 m loop closed within 2 cm, re-localization on the saved map works, Nav2 reached goals at the first-run limits, and with the camera a 19.4 m loop gave 9 visual closures and ended 4 cm from its start ([LOCALIZATION_RESULTS.md](LOCALIZATION_RESULTS.md)). It runs from a `slam-chain` worktree on the Jetson (`~/intel_sys_slam`); every stack runs the image `intel-sys-rover:latest`.
 - **Sim only, waiting for the robot** ([ROBOT_TEST_DAY.md](ROBOT_TEST_DAY.md)): `twist_mux` and the e-stop lock, the STM32 link watchdog, frontier exploration ([NAVIGATION.md](NAVIGATION.md)), tag following, relocalization from a Foxglove pose estimate, `SLAM_CONTINUE`, the 60 m global costmap, the STVL LiDAR model. The robot's image predates `twist_mux` and `scipy`: test day starts with a rebuild.
-- **UI:** Foxglove ([FOXGLOVE.md](FOXGLOVE.md)). The web dashboard and its wheel-odometry explorer were removed on 2026-11-26.
+- **UI:** Foxglove ([FOXGLOVE.md](FOXGLOVE.md)). The web dashboard was removed on 2026-11-26 and brought back on `ahmad-zenoh` (2026-11-28) as `scripts/dashboard.sh`, adapted to this stack ([DASHBOARD.md](DASHBOARD.md)): status, camera, 3D LiDAR, drive, ArUco servo, and a Voice card fed by [audio_recog](../audio_recog) from the operator's computer. Its explorer and servo directions are unchecked on the robot since the front convention changed.
 - **Hardware:** STM32 at `/dev/rrc`; Unitree L2 at `192.168.1.2` (`/lidar/points_raw` about 12 Hz, IMU on `/lidar/imu`); RealSense D435i on USB 3 as the `camera` service (640×480, 15 fps, its IMU unused). The front is the sensor side. Wheel odometry is integrated from **commanded** speeds, not encoders.
 
 ## Open items
@@ -21,6 +21,9 @@ Goal: autonomous driving on one localization chain, **Point-LIO** (LiDAR-inertia
 - [ ] **Ghost trails of moving obstacles:** the LiDAR doesn't sweep the low patch just in front of the robot, so a person who walks through it stays in the costmaps for the full memory (20 s global) while mapping and exploring. Following now uses a 1.5 s memory; for the other mode, check whether the STVL frustum (`vertical_fov_angle`, the L2's tilt) can cover that patch so the trail clears there too.
 - [ ] **Autonomy rules:** no untethered Nav2 run without someone at the physical stop until there is a hardware e-stop (a physical or radio stop that cuts the motors independent of software). Low obstacles (cables, sills), drop-offs and overhangs below or above the costmaps' height band are not detected.
 - [ ] **Team checkout:** the team's `~/intel_sys_workspaces` on the Jetson is still on `ahmad-zenoh`. Move it to the result of `slam-chain`, and tell the team teleop "forward" now drives toward the sensors. Pick the camera profile (Ahmad's 640×480 colour and 640×360 depth at 30 fps vs our 640×480 at 15 fps) by measurement once the Zenoh question is settled.
+
+- [ ] **Dashboard on this stack** (2026-11-28): tethered check of the explorer, waypoint and ArUco servo directions (flips default to off now that `mecanum_controller` applies the sensor-side front); decide with the team whether the web dashboard stays next to Foxglove (reverses the 2026-11-24 decision below); with `twist_mux` in the rebuilt image, move its drive to `/cmd_vel_teleop`.
+- [ ] **Voice** (2026-11-28): audio_recog runs on the operator's Mac and its events appear in the dashboard's Voice card (display only). Next: pick which commands (Follow, Stay, Come) may drive the robot, through `/e_stop` and the existing tag follower with a confirmation, and speak the robot's replies on the operator's computer. audio_recog's ROS node targets Jazzy and this stack is Humble, so keep the bridge over HTTP.
 
 **Next:**
 - [ ] **Keep mapping on the saved map** (`SLAM_CONTINUE=true`): the URC rover's normal mode. Wired through; not tried in the sim or on the robot (test day step 4). Without the camera a new session can't join the old map.
@@ -45,7 +48,7 @@ Goal: autonomous driving on one localization chain, **Point-LIO** (LiDAR-inertia
 - **RTAB-Map** takes Point-LIO as external odometry, closes loops on 3D LiDAR and the camera, and produces the 2D grid for Nav2. **The camera goes into RTAB-Map as RGB-D**, not as a separate VIO.
 - Point-LIO uses the L2's built-in IMU (`/lidar/imu`), not the STM32's.
 - **The front is the sensor side** (2026-11-22). The L2 and the D435 sit on one end; that end is +x in `/cmd_vel`, wheel odometry and the URDF. The STM32 firmware is unchanged; `mecanum_controller` and `odom_publisher` negate `vx` and `vy` (`forward_is_sensor_side` in `stm32.launch.py`).
-- **Foxglove is the UI** (2026-11-24). New features are ROS topics and services with a Foxglove panel, not a custom web page.
+- **Foxglove is the UI** (2026-11-24). New features are ROS topics and services with a Foxglove panel, not a custom web page. Revisited 2026-11-28: the dashboard returned for drive, servo and voice; Foxglove stays the map and debugging UI.
 - Each stack runs in its own container, as a compose service in `docker-compose.robot.yml` (`scripts/robot.sh`). Only the STM32 stack is privileged; the others have no device access beyond what they need and a read-only workspace. Drivers, description and health restart on their own; localization and navigation are started per session.
 - Dependencies live in the Docker images (`Dockerfile.rover`, `Dockerfile.sim`).
 

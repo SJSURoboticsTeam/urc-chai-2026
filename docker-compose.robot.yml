@@ -155,3 +155,12 @@ services:
     container_name: robot-health
     command: ros2 launch intel_sys_hardware health.launch.py
     restart: unless-stopped
+
+  # Web dashboard (scripts/dashboard.sh): status, camera, 3D LiDAR, drive, voice panel.
+  # Started by hand for a session, never on its own.
+  dashboard:
+    <<: *robot
+    container_name: robot-dashboard
+    profiles: [dashboard]
+    command: python3 /workspaces/intel_sys/scripts/dashboard/dashboard.py
+    restart: "no"

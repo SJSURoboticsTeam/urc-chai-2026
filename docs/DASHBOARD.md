@@ -15,8 +15,7 @@ docker logs robot-dashboard 2>&1 | grep token     # the access token
 The STM32 stack must be running for live data and drive commands:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.zenoh.yml run -d --rm --name stm32stack \
-  intel-sys-rover bash -c 'source /opt/ros/humble/setup.bash && source /workspaces/intel_sys/install/setup.bash && exec ros2 launch intel_sys_hardware stm32.launch.py'
+scripts/robot.sh up drivers      # STM32, LiDAR, camera, description, health, Foxglove
 ```
 
 ## Reaching it
@@ -107,8 +106,25 @@ It needs the robot suspended or on blocks. The displacement is integrated from c
 ## Tests
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.zenoh.yml run --rm intel-sys-rover bash -c \
-  'source /opt/ros/humble/setup.bash && source /workspaces/intel_sys/install/setup.bash && cd /workspaces/intel_sys && python3 -m pytest -q scripts/dashboard/test_dashboard.py'
+COMPOSE_FILE=docker-compose.robot.yml docker compose run --rm --no-deps dashboard bash -c \
+  'cd /workspaces/intel_sys && python3 -m pytest -q scripts/dashboard scripts/autonomy -p no:launch_testing -p no:launch_ros'
 ```
 
 The tests cover the command gating: deadman expiry, stop-zero delivery, e-stop, caps, and the rosout level regression.
+
+
+## Voice
+
+The Voice card shows what the operator's microphone heard and what the rover replied. The microphone and the speech models run on the **operator's computer** (the [audio_recog](../audio_recog/README.md) submodule), not on the robot; the robot's side is display only. A recognized command (Follow, Stay, ...) is shown but **never moves the robot**.
+
+```bash
+# on the operator's computer (Apple Silicon Mac), after audio_recog's scripts/setup.sh
+cd audio_recog
+scripts/run --json | python3 ../scripts/voice_bridge.py 'http://<tailscale-ip>:8080/?token=<control token>'
+```
+
+`scripts/dashboard_url.sh` prints the control link. The bridge posts each event to `/api/voice`, which needs the control token.
+
+## Convention
+
+`/cmd_vel` +x is the sensor side (ROADMAP, "The front is the sensor side"), and `mecanum_controller` applies the flip. So the dashboard publishes unflipped (`DASHBOARD_LIDAR_FACES_REAR=0`, `DASHBOARD_SERVO_FLIP_FORWARD=0`). The tag servo and explorer directions have **not** been checked on the robot since that change: do a tethered test first. The dashboard's e-stop also sets `/e_stop`.

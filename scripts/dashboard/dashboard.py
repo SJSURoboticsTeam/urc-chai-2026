@@ -51,7 +51,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, Image, Imu, PointCloud2
 from sensor_msgs_py import point_cloud2
-from std_msgs.msg import UInt16
+from std_msgs.msg import Bool, UInt16
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'autonomy'))
 from explorer import Config as ExplorerConfig  # noqa: E402
@@ -78,17 +78,25 @@ CORRIDOR_HALF = 0.20    # half-width of the forward and rear corridors
 SIDE_X = 0.35           # half-length of the side sectors
 MIN_Z, MAX_Z = 0.05, 0.60
 MIN_POINTS = 3          # use the 3rd-closest return, not a single stray point
-# The LiDAR's view (base_footprint +x per TF) points at the rover's physical rear: a +vx
-# /cmd_vel drives away from what it sees. Autonomy decides in the LiDAR's frame, so its
-# command is rotated 180 deg before publishing. Manual drive is not affected.
-LIDAR_FACES_REAR = os.environ.get('DASHBOARD_LIDAR_FACES_REAR', '1') == '1'
+# Since the front convention of 2026-11-22 (docs/ROADMAP.md) +x in /cmd_vel is the sensor side
+# and mecanum_controller applies the flip, so the dashboard publishes unflipped by default.
+# Set DASHBOARD_LIDAR_FACES_REAR=1 only for a robot without that convention (the older
+# stack, where the LiDAR's view was the physical rear and +vx drove away from it).
+LIDAR_FACES_REAR = os.environ.get('DASHBOARD_LIDAR_FACES_REAR', '0') == '1'
 # Servo command mapping, set separately for forward and yaw (1 = negate, 0 = as computed).
-# Forward: 1 on 2026-11-23. A live run with forward unflipped drove AWAY from the tag, so the
-# camera's +z points at the rover's rear. Yaw: 0, pending a tethered turn test. The earlier
-# run with both flipped turned the wrong way, so yaw is not confirmed either way.
-SERVO_FLIP_FORWARD = os.environ.get('DASHBOARD_SERVO_FLIP_FORWARD', '1') == '1'
+# Both default to 0 with the sensor-side-front convention (the camera is on the front end).
+# The old stack needed forward=1 (a live run on 2026-11-23 drove away from the tag). NOT yet
+# confirmed on the current stack: do a tethered servo test before any untethered run.
+SERVO_FLIP_FORWARD = os.environ.get('DASHBOARD_SERVO_FLIP_FORWARD', '0') == '1'
 SERVO_FLIP_YAW = os.environ.get('DASHBOARD_SERVO_FLIP_YAW', '0') == '1'
 LIDAR_TOPIC = '/lidar/points_raw'
+# /cmd_vel is twist_mux's navigation input (priority 10), or the relay's when the image has no
+# twist_mux. The dashboard assumes it is the only publisher there. To override Nav2 instead,
+# set DASHBOARD_CMD_VEL_TOPIC=/cmd_vel_teleop (priority 100; ignored without twist_mux).
+# Its e-stop also sets the /e_stop lock (acts only with twist_mux and the new mecanum_controller).
+CMD_VEL_TOPIC = os.environ.get('DASHBOARD_CMD_VEL_TOPIC', '/cmd_vel')
+E_STOP_TOPIC = os.environ.get('DASHBOARD_E_STOP_TOPIC', '/e_stop')
+VOICE_KEEP = 50  # voice events kept for the panel
 MAX_WAYPOINTS = 50
 MAX_COORD = 100.0  # m from the odometry origin
 CLOUD_MAX = 4000       # points sent to the 3D view
@@ -166,6 +174,8 @@ class State:
         self.drive = (0.0, 0.0, 0.0)
         self.drive_t = 0.0
         self.estop = False
+        self.voice = collections.deque(maxlen=VOICE_KEEP)  # events from the operator's voice loop
+        self.voice_t = None        # monotonic time of the last voice event
         self.zero_ticks = 0        # explicit zeros left after a stop
         self.moving = False        # last published command was nonzero
         self.started = time.monotonic()
@@ -248,7 +258,9 @@ class DashboardNode(Node):
         self.s = state
         self.explorer = Explorer(ExplorerConfig())
         self.nav = WaypointNav(NavConfig())
-        self.pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.pub = self.create_publisher(Twist, CMD_VEL_TOPIC, 10)
+        self.estop_pub = self.create_publisher(Bool, E_STOP_TOPIC, 10)
+        self._estop_sent = None
         self.tf_buffer = tf2_ros.Buffer()
         self.tf_listener = tf2_ros.TransformListener(self.tf_buffer, self)
         self.create_subscription(Imu, TOPICS['imu'], lambda m: self._safe(lambda: self.s.mark('imu')), qos_profile_sensor_data)
@@ -419,6 +431,12 @@ class DashboardNode(Node):
             odom = self.s.odom
             nav_mode = self.s.nav_mode
 
+        # Mirror the dashboard's e-stop onto the robot-wide /e_stop lock: true while engaged
+        # (every tick), one false on release. Not republished false otherwise, so another
+        # source's lock (Foxglove) is not cleared.
+        if estop or self._estop_sent:
+            self.estop_pub.publish(Bool(data=bool(estop)))
+        self._estop_sent = bool(estop)
         if estop:
             with self.s.lock:
                 self.s.moving = False
@@ -814,6 +832,15 @@ def make_handler(state, token, node, view_token=''):
                 print(f'[dashboard] tag servo -> {mode}, hold {target} m', flush=True)
                 return self._send(200, {'ok': True, 'mode': mode, 'target_m': target})
 
+            if url.path == '/api/voice':
+                ev = voice_event(body)
+                if ev is None:
+                    return self._send(400, {'error': 'unrecognized voice event'})
+                with state.lock:
+                    state.voice.append(ev)
+                    state.voice_t = time.monotonic()
+                return self._send(200, {'ok': True})
+
             if url.path == '/api/estop':
                 with state.lock:
                     state.estop = True
@@ -836,6 +863,27 @@ def make_handler(state, token, node, view_token=''):
             self._send(404, {'error': 'not found'})
 
     return Handler
+
+
+VOICE_EVENTS = {'Heard': ('text',), 'CommandAccepted': ('intent', 'confidence', 'by_meaning', 'text'),
+                'CommandRejected': ('intent', 'reason'), 'Clarify': ('confidence',),
+                'Reply': ('speech',), 'StateChanged': ('command',), 'Ignored': ('reason',)}
+
+
+def voice_event(body):
+    """One JSON line from audio_recog (scripts/run --json), trimmed to what the panel shows.
+
+    Display only: no voice event moves the robot. Returns None for anything else.
+    """
+    kind = body.get('event') if isinstance(body, dict) else None
+    fields = VOICE_EVENTS.get(kind)
+    if fields is None:
+        return None
+    ev = {'event': kind, 't': time.time()}
+    for f in fields:
+        v = body.get(f)
+        ev[f] = v[:300] if isinstance(v, str) else v
+    return ev
 
 
 def status_payload(state):
@@ -872,6 +920,8 @@ def status_payload(state):
             'commands_sent': state.commands_sent,
             'rejections': state.rejections,
             'warnings': list(state.warnings)[-20:],
+            'voice': {'age_s': None if state.voice_t is None else round(now - state.voice_t, 1),
+                      'events': list(state.voice)[-20:]},
         }
     payload['rates_hz'] = {k: state.rate(k, now) for k in TOPICS}
     # live monitoring: per stream, the rate over the last RATE_WINDOW_S and the age of the newest message
@@ -1174,6 +1224,12 @@ PAGE = """<!doctype html>
     <button onclick="post('/api/reset')" style="margin-top:8px">Reset (clears e-stop, autonomy off)</button>
   </div>
 
+  <div class="card"><h2>Voice</h2>
+    <p id="voiceState" style="margin:0 0 6px;opacity:.8">No voice bridge connected.</p>
+    <div id="voiceLog" style="max-height:220px;overflow:auto;font-size:14px"></div>
+    <p style="opacity:.7;margin:6px 0 0">Display only: a recognized command does not move the robot.</p>
+  </div>
+
   <div class="card"><h2>Autonomy: explore (forward, slow, reverse, turn)</h2>
     <div class="ap">
       <button id="apOff" onclick="setAp('off')">Off</button>
@@ -1419,6 +1475,19 @@ async function refresh(){
   document.querySelectorAll('main button').forEach(b => { if (!b.closest('#auth, #statusCard')) b.disabled = viewOnly; });
   document.getElementById('authMsg').textContent = '';
   document.getElementById('estopState').innerHTML = s.estop ? '<span class="bad">E-STOP ENGAGED</span>' : '<span class="ok">armed</span>';
+  const v = s.voice || {events: [], age_s: null};
+  document.getElementById('voiceState').innerHTML = v.age_s === null ? 'No voice bridge connected.'
+    : (v.age_s < 30 ? '<span class="ok">voice active</span>' : 'voice idle') + ` · last event ${fmt(v.age_s,0)} s ago`;
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  document.getElementById('voiceLog').innerHTML = v.events.slice().reverse().map(e => {
+    const t = new Date(e.t*1000).toLocaleTimeString();
+    if (e.event === 'Heard') return `<div>${t} you: ${esc(e.text)}</div>`;
+    if (e.event === 'Reply') return `<div class="ok">${t} rover: ${esc(e.speech)}</div>`;
+    if (e.event === 'CommandAccepted') return `<div><b>${t} command ${esc(e.intent)}</b> (${fmt(e.confidence)})</div>`;
+    if (e.event === 'CommandRejected') return `<div class="warn">${t} rejected ${esc(e.intent)}: ${esc(e.reason)}</div>`;
+    if (e.event === 'Clarify') return `<div class="warn">${t} unclear, repeat one command</div>`;
+    return '';
+  }).join('');
   ['Off','Dry','Live'].forEach(n => document.getElementById('ap'+n).classList.toggle('on', a.mode === n.toLowerCase()));
   document.getElementById('apState').innerHTML =
     `mode <b>${a.mode}</b> · state <b>${a.state}</b> · cmd vx ${fmt(a.vx,3)} vy ${fmt(a.vy,3)} m/s, wz ${fmt(a.wz,2)} rad/s (LiDAR frame)` +
