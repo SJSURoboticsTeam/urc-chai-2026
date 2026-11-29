@@ -37,6 +37,11 @@ def main(argv):
             req = urllib.request.Request(url, data=line.encode(), headers={'Content-Type': 'application/json'})
             urllib.request.urlopen(req, timeout=3).read()
             failing = False
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403) and not failing:
+                print(f'[voice_bridge] dashboard refused the token (HTTP {e.code}): use the control link', file=sys.stderr, flush=True)
+                failing = True
+            # 400 = an event the dashboard does not show (Status etc.): skipped silently
         except (urllib.error.URLError, OSError, ValueError) as e:
             if not failing:
                 print(f'[voice_bridge] dashboard unreachable or rejected an event: {e}', file=sys.stderr, flush=True)
