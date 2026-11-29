@@ -37,6 +37,7 @@ from urllib.parse import parse_qs, urlparse
 
 import numpy as np
 import rclpy
+import chat
 import tf2_ros
 
 try:  # JPEG preview of the RealSense colour stream; the dashboard still runs without it
@@ -97,6 +98,10 @@ LIDAR_TOPIC = '/lidar/points_raw'
 CMD_VEL_TOPIC = os.environ.get('DASHBOARD_CMD_VEL_TOPIC', '/cmd_vel')
 E_STOP_TOPIC = os.environ.get('DASHBOARD_E_STOP_TOPIC', '/e_stop')
 VOICE_KEEP = 50  # voice events kept for the panel
+LLM_URL = os.environ.get('DASHBOARD_LLM_URL', 'http://127.0.0.1:11434')  # Ollama or any OpenAI-compatible server on the robot
+LLM_MODEL = os.environ.get('DASHBOARD_LLM_MODEL', 'qwen2.5:1.5b')
+CHAT_KEEP = 60
+FOLLOW_HOLD_M, COME_HOLD_M = 1.0, 0.6   # tag hold distance for "follow" and "come"
 MAX_WAYPOINTS = 50
 MAX_COORD = 100.0  # m from the odometry origin
 CLOUD_MAX = 4000       # points sent to the 3D view
@@ -174,6 +179,8 @@ class State:
         self.drive = (0.0, 0.0, 0.0)
         self.drive_t = 0.0
         self.estop = False
+        self.chat = collections.deque(maxlen=CHAT_KEEP)    # {'role': 'you'|'rover', 'text', 't', 'via'}
+        self.chat_armed = False    # chat and voice may start motion only while this is on
         self.voice = collections.deque(maxlen=VOICE_KEEP)  # events from the operator's voice loop
         self.voice_t = None        # monotonic time of the last voice event
         self.zero_ticks = 0        # explicit zeros left after a stop
@@ -839,7 +846,29 @@ def make_handler(state, token, node, view_token=''):
                 with state.lock:
                     state.voice.append(ev)
                     state.voice_t = time.monotonic()
+                # A recognized command, or a spoken line the grammar knows (explore is not one of
+                # audio_recog's five), runs the same path as typing it.
+                if ev['event'] == 'CommandAccepted':
+                    action = chat.INTENT_ACTION.get(str(ev.get('intent')))
+                    add_chat(state, 'you', f"{ev.get('text') or ev.get('intent')}", 'voice')
+                    add_chat(state, 'rover', run_action(state, node, action) if action
+                             else f"{ev.get('intent')} is not implemented on the robot.", 'voice')
+                elif ev['event'] == 'Heard' and chat.parse_command(ev.get('text')) == 'explore':
+                    chat_turn(state, node, ev['text'], 'voice')
                 return self._send(200, {'ok': True})
+
+            if url.path == '/api/chat':
+                text = str(body.get('text', '')).strip()[:300]
+                if not text:
+                    return self._send(400, {'error': 'empty message'})
+                return self._send(200, {'ok': True, 'reply': chat_turn(state, node, text)})
+
+            if url.path == '/api/chat_arm':
+                with state.lock:
+                    state.chat_armed = bool(body.get('armed')) and not state.estop
+                    armed = state.chat_armed
+                print(f'[dashboard] chat/voice motion armed={armed}', flush=True)
+                return self._send(200, {'ok': True, 'armed': armed})
 
             if url.path == '/api/estop':
                 with state.lock:
@@ -848,6 +877,7 @@ def make_handler(state, token, node, view_token=''):
                     state.ap_mode = 'off'
                     state.nav_mode = 'off'
                     state.servo_mode = 'off'
+                    state.chat_armed = False
                 print('[dashboard] E-STOP engaged', flush=True)
                 return self._send(200, {'ok': True, 'estop': True})
 
@@ -886,6 +916,86 @@ def voice_event(body):
     return ev
 
 
+def add_chat(state, role, text, via='chat'):
+    with state.lock:
+        state.chat.append({'role': role, 'text': str(text)[:600], 't': time.time(), 'via': via})
+
+
+def status_line(state):
+    with state.lock:
+        bat = state.battery_mv
+        odom = state.odom
+        modes = f'explore {state.ap_mode}, tag {state.servo_mode}, path {state.nav_mode}'
+        estop = state.estop
+    parts = ['E-STOP ENGAGED' if estop else 'armed', modes]
+    if bat is not None:
+        parts.append(f'battery {bat}')
+    if odom is not None:
+        parts.append(f'at x {odom[0]:.1f} y {odom[1]:.1f} m')
+    return '; '.join(parts)
+
+
+def run_action(state, node, action):
+    """Carry out a chat or voice command. Returns what the rover says.
+
+    Stopping always works. Motion needs the armed switch (the operator's "tethered" confirm),
+    no e-stop, and what the mode needs: fresh LiDAR to explore, a camera for the tag.
+    """
+    if action == 'estop':
+        with state.lock:
+            state.estop = True
+            state.drive = (0.0, 0.0, 0.0)
+            state.ap_mode = state.nav_mode = state.servo_mode = 'off'
+            state.chat_armed = False
+        return 'E-stop engaged. Press Reset on the dashboard to clear it.'
+    if action in ('stay', 'stop'):
+        node.set_autonomy('off'); node.set_nav('off'); node.set_servo('off')
+        return 'Okay, staying here.' if action == 'stay' else 'Stopped.'
+    if action == 'status':
+        return status_line(state)
+    if action not in chat.MOTION:
+        return chat.HELP
+    with state.lock:
+        estop, armed, spin_error = state.estop, state.chat_armed, state.spin_error
+        have_k = state.cam_K is not None
+        lidar_age = None if state.lidar_t is None else time.monotonic() - state.lidar_t
+    if estop:
+        return "E-stop is engaged; I won't move. Reset it first."
+    if spin_error:
+        return f'ROS executor is down: {spin_error}'
+    if not armed:
+        return "Motion is off. Turn on 'let chat move the robot' (tethered) first."
+    node.set_nav('off')
+    if action == 'explore':
+        if lidar_age is None or lidar_age > 0.5:
+            return 'No fresh LiDAR data, so I will not explore.'
+        node.set_servo('off')
+        node.set_autonomy('live')
+        return 'Exploring. Say stay to stop.'
+    if not have_k:
+        return 'No camera_info yet: is the RealSense running?'
+    node.set_autonomy('off')
+    node.set_servo('live', FOLLOW_HOLD_M if action == 'follow' else COME_HOLD_M)
+    return ('Following the tag at 1 m.' if action == 'follow' else 'Coming to the tag.') + ' Say stay to stop.'
+
+
+def chat_turn(state, node, text, via='chat'):
+    """One user line: a command runs, anything else goes to the local LLM (or the help text)."""
+    add_chat(state, 'you', text, via)
+    action = chat.parse_command(text)
+    if action:
+        reply = run_action(state, node, action)
+    else:
+        with state.lock:
+            hist = list(state.chat)[:-1]
+        system = ('You are the onboard assistant of a small mecanum rover. Answer in one or two short '
+                  'sentences. You cannot move the robot yourself; the operator uses commands: follow, '
+                  'come, explore, stay, stop. Robot now: ' + status_line(state))
+        reply = chat.llm_reply(LLM_URL, LLM_MODEL, system, hist, text) or chat.HELP
+    add_chat(state, 'rover', reply, via)
+    return reply
+
+
 def status_payload(state):
     now = time.monotonic()
     with state.lock:
@@ -920,6 +1030,7 @@ def status_payload(state):
             'commands_sent': state.commands_sent,
             'rejections': state.rejections,
             'warnings': list(state.warnings)[-20:],
+            'chat': {'armed': state.chat_armed, 'messages': list(state.chat)[-40:]},
             'voice': {'age_s': None if state.voice_t is None else round(now - state.voice_t, 1),
                       'events': list(state.voice)[-20:]},
         }
@@ -1194,6 +1305,16 @@ PAGE = """<!doctype html>
   main>*{min-width:0}
   main>.wide{grid-column:1/-1}
   @media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+  @media (min-width:901px){main{margin-right:340px}}
+  #chat{position:fixed;top:0;right:0;bottom:0;width:330px;background:var(--card);border-left:1px solid var(--line);padding:12px;display:flex;flex-direction:column;box-sizing:border-box;z-index:5}
+  @media (max-width:900px){#chat{position:static;width:auto;border-left:0;border-top:1px solid var(--line);height:420px}}
+  #chat h2{margin:0 0 6px}
+  #chatLog{flex:1;overflow:auto;margin:8px 0;font-size:14px}
+  #chatLog .you{text-align:right;margin:4px 0}
+  #chatLog .rover{margin:4px 0;color:var(--fg)}
+  #chatLog small{opacity:.55}
+  #chat form{display:flex;gap:6px}
+  #chat input#chatIn{flex:1;padding:8px;min-width:0}
   .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
   h2{font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin:0 0 8px;opacity:.7}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
@@ -1222,12 +1343,6 @@ PAGE = """<!doctype html>
     <button class="estop" onclick="post('/api/estop')">EMERGENCY STOP</button>
     <p id="estopState" style="margin:8px 0 0"></p>
     <button onclick="post('/api/reset')" style="margin-top:8px">Reset (clears e-stop, autonomy off)</button>
-  </div>
-
-  <div class="card"><h2>Voice</h2>
-    <p id="voiceState" style="margin:0 0 6px;opacity:.8">No voice bridge connected.</p>
-    <div id="voiceLog" style="max-height:220px;overflow:auto;font-size:14px"></div>
-    <p style="opacity:.7;margin:6px 0 0">Display only: a recognized command does not move the robot.</p>
   </div>
 
   <div class="card"><h2>Autonomy: explore (forward, slow, reverse, turn)</h2>
@@ -1305,6 +1420,13 @@ PAGE = """<!doctype html>
 
   <div class="card wide"><h2>Recent warnings</h2><div class="log" id="log"></div></div>
 </main>
+<aside id="chat">
+  <h2>Chat</h2>
+  <p id="voiceState" style="margin:0 0 6px;opacity:.8;font-size:13px">No voice bridge connected.</p>
+  <label style="font-size:13px"><input type="checkbox" id="chatArm" onchange="armChat(this.checked)"> let chat and voice move the robot (tethered)</label>
+  <div id="chatLog"></div>
+  <form onsubmit="sendChat(event)"><input id="chatIn" autocomplete="off" placeholder="follow, come, explore, stay, or ask…"><button>Send</button></form>
+</aside>
 <script>
 const q = new URLSearchParams(location.search);
 // The token is remembered in this browser (localStorage), so opening the link once is enough.
@@ -1338,6 +1460,15 @@ async function setAp(mode){
   const r = await post('/api/autonomy', body);
   if (r.error) alert(r.error);
 }
+async function sendChat(e){
+  e.preventDefault();
+  const i = document.getElementById('chatIn'), t = i.value.trim();
+  if (!t) return;
+  i.value = '';
+  await post('/api/chat', {text: t});
+  refresh();
+}
+async function armChat(on){ await post('/api/chat_arm', {armed: on}); refresh(); }
 let timer = null;
 function startDrive(btn){
   const v = {vx:+btn.dataset.vx, vy:+btn.dataset.vy, wz:+btn.dataset.wz};
@@ -1479,15 +1610,13 @@ async function refresh(){
   document.getElementById('voiceState').innerHTML = v.age_s === null ? 'No voice bridge connected.'
     : (v.age_s < 30 ? '<span class="ok">voice active</span>' : 'voice idle') + ` · last event ${fmt(v.age_s,0)} s ago`;
   const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  document.getElementById('voiceLog').innerHTML = v.events.slice().reverse().map(e => {
-    const t = new Date(e.t*1000).toLocaleTimeString();
-    if (e.event === 'Heard') return `<div>${t} you: ${esc(e.text)}</div>`;
-    if (e.event === 'Reply') return `<div class="ok">${t} rover: ${esc(e.speech)}</div>`;
-    if (e.event === 'CommandAccepted') return `<div><b>${t} command ${esc(e.intent)}</b> (${fmt(e.confidence)})</div>`;
-    if (e.event === 'CommandRejected') return `<div class="warn">${t} rejected ${esc(e.intent)}: ${esc(e.reason)}</div>`;
-    if (e.event === 'Clarify') return `<div class="warn">${t} unclear, repeat one command</div>`;
-    return '';
-  }).join('');
+  const log = document.getElementById('chatLog');
+  const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30;
+  log.innerHTML = (s.chat.messages || []).map(m =>
+    `<div class="${m.role}"><small>${new Date(m.t*1000).toLocaleTimeString()}${m.via==='voice'?' 🎤':''}</small><br>${esc(m.text)}</div>`).join('');
+  if (atEnd) log.scrollTop = log.scrollHeight;
+  const arm = document.getElementById('chatArm');
+  if (arm && document.activeElement !== arm) arm.checked = !!s.chat.armed;
   ['Off','Dry','Live'].forEach(n => document.getElementById('ap'+n).classList.toggle('on', a.mode === n.toLowerCase()));
   document.getElementById('apState').innerHTML =
     `mode <b>${a.mode}</b> · state <b>${a.state}</b> · cmd vx ${fmt(a.vx,3)} vy ${fmt(a.vy,3)} m/s, wz ${fmt(a.wz,2)} rad/s (LiDAR frame)` +

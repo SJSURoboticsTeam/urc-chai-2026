@@ -1,0 +1,30 @@
+import os
+import sys
+
+sys.path.insert(0, os.path.dirname(__file__))
+import chat  # noqa: E402
+
+
+def test_commands():
+    p = chat.parse_command
+    assert p('follow me') == 'follow'
+    assert p('Come here') == 'come'
+    assert p('stay') == 'stay'
+    assert p('stop exploring') == 'stay'
+    assert p('please explore the room') == 'explore'
+    assert p('emergency stop') == 'estop'
+    assert p('stop') == 'stop'
+    assert p("what's the battery") == 'status'
+
+
+def test_conversation_and_negation_are_not_commands():
+    p = chat.parse_command
+    assert p("don't follow me") is None
+    assert p('tell me a joke about robots') is None
+    assert p('') is None and p(None) is None
+    assert p('i was thinking that we could maybe explore later today after lunch') is None
+
+
+def test_llm_reply_is_none_without_server():
+    assert chat.llm_reply('', 'm', 's', [], 'hi') is None
+    assert chat.llm_reply('http://127.0.0.1:9', 'm', 's', [], 'hi', timeout=1) is None

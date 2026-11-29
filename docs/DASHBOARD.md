@@ -128,3 +128,12 @@ scripts/run --json | python3 ../scripts/voice_bridge.py 'http://<tailscale-ip>:8
 ## Convention
 
 `/cmd_vel` +x is the sensor side (ROADMAP, "The front is the sensor side"), and `mecanum_controller` applies the flip. So the dashboard publishes unflipped (`DASHBOARD_LIDAR_FACES_REAR=0`, `DASHBOARD_SERVO_FLIP_FORWARD=0`). The tag servo and explorer directions have **not** been checked on the robot since that change: do a tethered test first. The dashboard's e-stop also sets `/e_stop`.
+
+
+## Chat and voice commands
+
+The right-hand sidebar is a chat window. A line that matches a command runs it: **follow** (tag hold at 1 m), **come** (0.6 m), **explore**, **stay**, **stop**, **e-stop**, **status**. Anything else goes to a local LLM on the robot (the `llm` service, Ollama, `DASHBOARD_LLM_URL` / `DASHBOARD_LLM_MODEL`); the LLM only talks and never picks an action. Voice commands from the Voice bridge (`scripts/voice_bridge.py`) take the same path and appear in the chat with a microphone mark; Fetch and Give are not implemented.
+
+- Stopping always works. Motion (follow, come, explore) works only while **let chat and voice move the robot (tethered)** is ticked; it clears on e-stop and on every dashboard restart.
+- Follow and come are the ArUco tag servo; explore is the LiDAR explorer. Both have the tethered-test caveat in Convention above.
+- `docker exec robot-llm ollama pull qwen2.5:1.5b` once; start with `COMPOSE_FILE=docker-compose.robot.yml docker compose --profile dashboard up -d llm`.

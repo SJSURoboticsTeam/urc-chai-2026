@@ -6,6 +6,7 @@ Run inside the rover container with the workspace overlay sourced:
 import math
 import os
 import sys
+import time
 
 import numpy as np
 
@@ -278,3 +279,47 @@ def test_voice_event_rejects_unknown_or_malformed():
 
 def test_autonomy_is_not_flipped_by_default():
     assert dashboard.autonomy_to_cmd_vel(0.1, 0.2, 0.3) == (0.1, 0.2, 0.3)
+
+
+class _FakeNode:
+    def __init__(self):
+        self.calls = []
+
+    def set_autonomy(self, m): self.calls.append(('ap', m))
+    def set_nav(self, m): self.calls.append(('nav', m))
+    def set_servo(self, m, t=None): self.calls.append(('servo', m, t))
+
+
+def test_chat_motion_needs_arming_and_stay_always_works():
+    st, node = dashboard.State(), _FakeNode()
+    st.cam_K = object()
+    assert 'Motion is off' in dashboard.run_action(st, node, 'follow')
+    assert not any(c[1] == 'live' for c in node.calls)
+    assert dashboard.run_action(st, node, 'stay').startswith('Okay')
+    assert ('servo', 'off', None) in node.calls
+
+
+def test_chat_follow_when_armed_and_estop_blocks():
+    st, node = dashboard.State(), _FakeNode()
+    st.cam_K, st.chat_armed = object(), True
+    assert 'Following' in dashboard.run_action(st, node, 'follow')
+    assert ('servo', 'live', dashboard.FOLLOW_HOLD_M) in node.calls
+    assert 'E-stop engaged' in dashboard.run_action(st, node, 'estop')
+    assert st.estop and not st.chat_armed
+    assert "won't move" in dashboard.run_action(st, node, 'come')
+
+
+def test_chat_explore_needs_fresh_lidar():
+    st, node = dashboard.State(), _FakeNode()
+    st.chat_armed = True
+    assert 'LiDAR' in dashboard.run_action(st, node, 'explore')
+    st.lidar_t = time.monotonic()
+    assert 'Exploring' in dashboard.run_action(st, node, 'explore')
+
+
+def test_unknown_voice_intent_is_not_acted_on():
+    assert 'FETCH' not in chat_actions() 
+
+
+def chat_actions():
+    return dashboard.chat.INTENT_ACTION
