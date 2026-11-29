@@ -38,6 +38,17 @@ def parse_command(text):
     return None
 
 
+# The speech model on the operator laptop writes "explore" as "floor" every time (2026-11-28),
+# and "explore" is not one of audio_recog's five commands, so no vocabulary biases it. Only a
+# whole utterance counts, and only from voice; motion still needs the arming switch.
+EXPLORE_MISHEARS = {'floor', 'explorer', 'the floor', 'explore the floor', 'explored', 'explor', 'x floor'}
+
+
+def is_explore_mishear(text):
+    t = re.sub(r"[^a-z ]", '', (text or '').lower()).strip()
+    return t in EXPLORE_MISHEARS
+
+
 HELP = ("I can follow (hold the tag at 1 m), come (closer), explore, stay, stop, "
         "e-stop, and report status. Motion needs the 'let chat move the robot' switch.")
 

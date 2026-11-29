@@ -861,8 +861,10 @@ def make_handler(state, token, node, view_token=''):
                     add_chat(state, 'you', f"{ev.get('text') or ev.get('intent')}", 'voice')
                     add_chat(state, 'rover', run_action(state, node, action) if action
                              else f"{ev.get('intent')} is not implemented on the robot.", 'voice')
-                elif ev['event'] == 'Heard' and chat.parse_command(ev.get('text')) == 'explore':
-                    chat_turn(state, node, ev['text'], 'voice')
+                elif ev['event'] == 'Heard':
+                    heard = str(ev.get('text') or '')
+                    if chat.parse_command(heard) == 'explore' or chat.is_explore_mishear(heard):
+                        chat_turn(state, node, f'explore (heard "{heard.strip()}")', 'voice')
                 return self._send(200, {'ok': True})
 
             if url.path == '/api/chat':

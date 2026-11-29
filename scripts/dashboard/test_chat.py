@@ -28,3 +28,10 @@ def test_conversation_and_negation_are_not_commands():
 def test_llm_reply_is_none_without_server():
     assert chat.llm_reply('', 'm', 's', [], 'hi') is None
     assert chat.llm_reply('http://127.0.0.1:9', 'm', 's', [], 'hi', timeout=1) is None
+
+
+def test_explore_mishears_are_whole_utterances_only():
+    assert chat.is_explore_mishear('Floor.')
+    assert chat.is_explore_mishear(' explorer ')
+    assert not chat.is_explore_mishear('the floor is wet')
+    assert not chat.is_explore_mishear('')
