@@ -5,7 +5,7 @@
         'http://<tailscale-ip>:8080/?token=<control token>'
 
 Only the standard library. The link is the control link from scripts/dashboard_url.sh.
-Events are display only: the dashboard never moves the robot because of them. A failed POST
+The dashboard shows them and runs recognized commands (motion only while its arming switch is on). A failed POST
 is reported once per outage and never stops the voice loop.
 """
 import json

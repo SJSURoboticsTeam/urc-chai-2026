@@ -26,6 +26,7 @@ import hmac
 import json
 import math
 import os
+import re
 import secrets
 import signal
 import sys
@@ -92,6 +93,7 @@ LIDAR_FACES_REAR = os.environ.get('DASHBOARD_LIDAR_FACES_REAR', '0') == '1'
 # Both default to 0 with the sensor-side-front convention (the camera is on the front end).
 # The old stack needed forward=1 (a live run on 2026-11-23 drove away from the tag). NOT yet
 # confirmed on the current stack: do a tethered servo test before any untethered run.
+SERVO_FRONT_STOP_M = 0.5   # the servo will not drive forward with something closer than this (LiDAR front sector)
 SERVO_FLIP_FORWARD = os.environ.get('DASHBOARD_SERVO_FLIP_FORWARD', '0') == '1'
 SERVO_FLIP_YAW = os.environ.get('DASHBOARD_SERVO_FLIP_YAW', '0') == '1'
 LIDAR_TOPIC = '/lidar/points_raw'
@@ -470,6 +472,9 @@ class DashboardNode(Node):
             age = None if det_t is None else now - det_t
             cfg = ServoConfig(**{**vars(self.servo_cfg), 'target_m': target})
             state, vx, wz = servo_decide(cfg, det, age)
+            if vx > 0.0 and dists['front'] < SERVO_FRONT_STOP_M:   # an obstacle between robot and tag
+                vx = 0.0
+                state = 'BLOCKED'
             with self.s.lock:
                 self.s.servo_state = state
                 self.s.servo_cmd = (vx, wz)
@@ -630,7 +635,9 @@ def make_handler(state, token, node, view_token=''):
         server_version = 'RobotDashboard/2.0'
 
         def log_message(self, fmt, *args):
-            sys.stderr.write('[dashboard] %s - %s\n' % (self.address_string(), fmt % args))
+            line = fmt % args
+            line = re.sub(r'token=[^&\s"]+', 'token=…', line)   # never write a token to the log
+            sys.stderr.write('[dashboard] %s - %s\n' % (self.address_string(), line))
 
         def _role(self, query):
             supplied = self.headers.get('X-Token') or query.get('token', [''])[0]
@@ -863,7 +870,7 @@ def make_handler(state, token, node, view_token=''):
                              else f"{ev.get('intent')} is not implemented on the robot.", 'voice')
                 elif ev['event'] == 'Heard':
                     heard = str(ev.get('text') or '')
-                    if chat.parse_command(heard) == 'explore' or chat.is_explore_mishear(heard):
+                    if chat.is_voice_explore(heard):
                         chat_turn(state, node, f'explore (heard "{heard.strip()}")', 'voice')
                 return self._send(200, {'ok': True})
 
@@ -913,7 +920,7 @@ VOICE_EVENTS = {'Heard': ('text',), 'CommandAccepted': ('intent', 'confidence', 
 def voice_event(body):
     """One JSON line from audio_recog (scripts/run --json), trimmed to what the panel shows.
 
-    Display only: no voice event moves the robot. Returns None for anything else.
+    The caller may act on it (chat/voice commands, behind the arming switch). Returns None for anything else.
     """
     kind = body.get('event') if isinstance(body, dict) else None
     fields = VOICE_EVENTS.get(kind)

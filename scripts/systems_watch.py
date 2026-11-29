@@ -23,7 +23,8 @@ from datetime import datetime
 CONTAINERS = [  # (name, required)
     ('intel-sys-zenohd', True),
     ('robot-description', True),
-    ('robot-hardware', True),
+    ('stm32stack', True),
+    ('lidarstack', True),
     ('robot-dashboard', True),
 ]
 LIDAR_IP = '192.168.1.2'

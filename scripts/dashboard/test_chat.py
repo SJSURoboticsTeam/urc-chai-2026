@@ -38,7 +38,29 @@ def test_explore_mishears_are_whole_utterances_only():
 
 
 def test_explore_synonyms():
-    for t in ('wander', 'roam', 'patrol', 'survey', 'scan the room', 'map', 'look around', 'go explore'):
+    for t in ('wander', 'roam', 'patrol', 'survey', 'scan the room', 'map the room', 'look around', 'go explore'):
         assert chat.parse_command(t) == 'explore', t
     assert chat.parse_command('stop exploring') == 'stay'
     assert chat.parse_command("don't wander") is None
+
+
+def test_stop_is_honoured_even_with_negation_or_long_lines():
+    p = chat.parse_command
+    assert p('stop, it is not safe') == 'stop'
+    assert p("don't hit the wall, stop") == 'stop'
+    assert p("please stop moving right now, it's going to hit the table") == 'stay'
+    assert p('emergency stop now please, the dog is in the way of the robot') == 'estop'
+
+
+def test_ordinary_sentences_do_not_start_motion():
+    p = chat.parse_command
+    for t in ("let's look at the map", 'search the shelf', 'what does the map show', 'what is here',
+              'tell me about the room', 'is it going to scan the room?', 'the boxes are here on the floor'):
+        assert p(t) is None, t
+    assert p('here') == 'come' and p('Come here.') == 'come'
+
+
+def test_voice_explore_needs_a_whole_short_utterance():
+    assert chat.is_voice_explore('Explore.') and chat.is_voice_explore('floor') and chat.is_voice_explore('wander')
+    assert not chat.is_voice_explore('we should explore the old building tomorrow')
+    assert not chat.is_voice_explore('the floor is wet')

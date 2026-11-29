@@ -1,15 +1,19 @@
 """ArUco detection and pose for visual servoing (OpenCV ArUco, no ROS).
 
   * detect_tag(gray, K, D): pose of one tag ID in the camera optical frame
-    (x right, y down, z forward), or None. Tries every 7x7 dictionary, so the printed
-    dictionary does not need to be known in advance. The matching one is reported.
+    (x right, y down, z forward), or None. Tries the 5x5 dictionaries for TAG_ID (the
+    printed one is whatever render_marker / scripts/aruco/make_marker.py writes).
+    The matching dictionary is reported.
   * overlay(img, det): draws the detected outline and a label on a BGR image.
 
 Size convention: marker_m is the printed outer edge of the black border (OpenCV's corners).
 """
 import math
 
-import cv2
+try:
+    import cv2
+except ImportError:   # the dashboard still serves without OpenCV; tag detection is then off
+    cv2 = None
 import numpy as np
 
 TAG_ID = 10                       # servo target: 5x5 marker, ID 10 (control tag)
@@ -121,11 +125,14 @@ def overlay(img, det, text=True):
     return img
 
 
-def render_marker(tag_id=6, dict_name='DICT_7X7_50', dpi=300, quiet_in=0.5):
+def render_marker(tag_id=TAG_ID, dict_name='DICT_5X5_50', dpi=300, quiet_in=0.5):
     """Printable image of the tag at TAG_SIZE_IN, with a white quiet zone. Returns a BGR array."""
     dic = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, dict_name))
     side = round(TAG_SIZE_IN * dpi)
-    marker = cv2.aruco.drawMarker(dic, tag_id, side)   # black border is part of the marker
+    if hasattr(cv2.aruco, 'generateImageMarker'):      # OpenCV 4.7+
+        marker = cv2.aruco.generateImageMarker(dic, tag_id, side)
+    else:                                              # the robot's OpenCV 4.5
+        marker = cv2.aruco.drawMarker(dic, tag_id, side)   # black border is part of the marker
     pad = round(quiet_in * dpi)
     canvas = np.full((side + 2 * pad, side + 2 * pad), 255, dtype=np.uint8)
     canvas[pad:pad + side, pad:pad + side] = marker

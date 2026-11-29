@@ -14,25 +14,38 @@ MOTION = ('follow', 'come', 'explore')
 # audio_recog intents -> actions. Fetch and Give need an arm and are not implemented.
 INTENT_ACTION = {'FOLLOW': 'follow', 'COME': 'come', 'STAY': 'stay'}
 
-_RULES = (  # first match wins; order matters ("stop exploring" before "explore")
+_STOP_RULES = (  # always honoured: negation, length and questions do not block a stop
     ('estop', r"\b(e-?stop|emergency)\b"),
     ('stay', r"\b(stay|sit|halt|freeze|stop (exploring|following|moving)|stand (still|down))\b"),
     ('stop', r"\bstop\b"),
-    ('explore', r"\b(explore|exploring|exploration|wander|roam|patrol|survey|scan|map|look around|go around|search)\b"),
-    ('follow', r"\b(follow|heel|come with me)\b"),
-    ('come', r"\b(come|come here|here)\b"),
-    ('status', r"\b(status|battery|how are you|what are you doing)\b"),
 )
+_MOTION_RULES = (  # short imperatives only (see parse_command)
+    ('explore', r"\b(explore|exploring|exploration|wander|roam|patrol|survey|look around|go around|"
+                r"(map|scan) the (room|area))\b"),
+    ('follow', r"\b(follow|heel|come with me)\b"),
+    ('come', r"^(come|come here|here)\W*$"),
+)
+_STATUS = r"\b(status|battery|how are you|what are you doing)\b"
+_QUESTION = r"^(what|how|why|who|where|when|is|are|does|do|can|could|would|should|tell|let'?s)\b|\?"
 
 
 def parse_command(text):
-    """The action a line asks for, or None for ordinary conversation."""
+    """The action a line asks for, or None for ordinary conversation.
+
+    A stop is matched first and always honoured. Motion needs a short imperative: at most 4
+    words, no negation, not a question.
+    """
     t = (text or '').lower().strip()
-    if not t or re.search(r"\b(don'?t|do not|never|not)\b", t):
+    if not t:
         return None
-    if len(t.split()) > 8:  # a command is short; a long line is conversation
+    for action, pat in _STOP_RULES:
+        if re.search(pat, t):
+            return action
+    if re.search(_STATUS, t):
+        return 'status'
+    if len(t.split()) > 4 or re.search(r"\b(don'?t|do not|never|not)\b", t) or re.search(_QUESTION, t):
         return None
-    for action, pat in _RULES:
+    for action, pat in _MOTION_RULES:
         if re.search(pat, t):
             return action
     return None
@@ -49,8 +62,13 @@ def is_explore_mishear(text):
     return t in EXPLORE_MISHEARS
 
 
+def is_voice_explore(text):
+    """A spoken line that starts exploring: a whole short utterance, never a sentence."""
+    return len((text or '').split()) <= 3 and (parse_command(text) == 'explore' or is_explore_mishear(text))
+
+
 HELP = ("I can follow (hold the tag at 1 m), come (closer), explore (also: wander, roam, patrol, "
-        "survey, scan, map, look around), stay, stop, e-stop, and report status. Motion needs the "
+        "survey, scan the room, map the room, look around), stay, stop, e-stop, and report status. Motion needs the "
         "'let chat move the robot' switch.")
 
 

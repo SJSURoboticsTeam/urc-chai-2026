@@ -249,3 +249,11 @@ def test_config_rejects_bad_thresholds_and_caps():
         Explorer(Config(scan_standoff=0.5))
     with pytest.raises(ValueError):
         Explorer(Config(side_min=0.7, side_clear=0.6))
+
+
+def test_stuck_survives_a_lidar_dropout():
+    ex = Explorer(Config())
+    ex.state = ex.STUCK
+    assert ex.decide(10.0, 2.0, math.inf, 2.0, 2.0, 5.0, (0, 0, 0))[0] == ex.STUCK     # stale data
+    out = ex.decide(10.1, 2.0, math.inf, 2.0, 2.0, 0.0, (0, 0, 0))                     # fresh again
+    assert out == (ex.STUCK, 0.0, 0.0, 0.0)

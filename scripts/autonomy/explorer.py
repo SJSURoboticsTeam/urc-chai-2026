@@ -176,11 +176,11 @@ class Explorer:
     def _decide(self, now, d_front, d_rear, d_left, d_right, age_s, pose):
         c = self.cfg
         yaw = None if pose is None else pose[2]
-        if age_s is None or age_s > c.stale_s:
-            self.state = self.STALE
+        if self.state == self.STUCK:   # latched until reset, also through a LiDAR dropout
             return self.state, 0.0, 0.0, 0.0
 
-        if self.state == self.STUCK:
+        if age_s is None or age_s > c.stale_s:
+            self.state = self.STALE
             return self.state, 0.0, 0.0, 0.0
 
         if self.state in (self.IDLE, self.STALE) and pose is not None and self.t_last_look is None:
