@@ -987,7 +987,7 @@ def chat_turn(state, node, text, via='chat'):
         reply = run_action(state, node, action)
     else:
         with state.lock:
-            hist = list(state.chat)[:-1]
+            hist = [h for h in list(state.chat)[:-1] if h['text'] != chat.HELP]  # the fallback text confuses a small model
         system = ('You are the onboard assistant of a small mecanum rover. Answer in one or two short '
                   'sentences. You cannot move the robot yourself; the operator uses commands: follow, '
                   'come, explore, stay, stop. Robot now: ' + status_line(state))
