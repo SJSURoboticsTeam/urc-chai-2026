@@ -77,6 +77,8 @@ class Config:
     look_max_s: float = 30.0
     orient_max_s: float = 12.0
     stale_s: float = 0.5
+    max_lin: float = 0.10       # dashboard caps these speeds must stay under (m/s, rad/s)
+    max_ang: float = 0.50
 
     def validate(self):
         if not (0 < self.stop_dist < self.clear_dist <= self.slow_dist):
@@ -87,9 +89,9 @@ class Config:
             raise ValueError('need 0 < side_min < side_clear')
         lin = (self.fwd_speed, self.rev_speed, self.drift_speed,
                math.hypot(self.scan_speed, self.scan_approach))
-        if max(lin) > 0.10:
+        if max(lin) > self.max_lin:
             raise ValueError('linear speed above dashboard cap')
-        if max(self.turn_speed, self.look_speed) > 0.5:
+        if max(self.turn_speed, self.look_speed) > self.max_ang:
             raise ValueError('angular speed above dashboard cap')
 
 

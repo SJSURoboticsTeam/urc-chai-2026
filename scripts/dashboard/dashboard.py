@@ -64,8 +64,12 @@ from servo import decide as servo_decide  # noqa: E402
 from tag import TAG_DICT_NAMES, TAG_ID, TAG_SIZE_IN, TagFinder, overlay as overlay_tag, scan_markers  # noqa: E402
 MARKER_SCAN_S = 2.0   # s between diagnostic scans for other markers, while the target is absent
 
-MAX_LIN = 0.10      # m/s, hard cap for manual vx and vy
-MAX_ANG = 0.50      # rad/s, hard cap for manual wz
+# Speed profile. The first-run limits were 0.10 m/s and 0.5 rad/s; the testbench now defaults to
+# twice the linear speed (the roadmap's Nav2 limit is 0.2 m/s). DASHBOARD_MAX_LIN / _MAX_ANG
+# change the caps; the explorer and the tag servo are scaled to them. Needs someone at the stop.
+MAX_LIN = float(os.environ.get('DASHBOARD_MAX_LIN', '0.20'))   # m/s, hard cap for manual vx and vy
+MAX_ANG = float(os.environ.get('DASHBOARD_MAX_ANG', '0.80'))   # rad/s, hard cap for manual wz
+SPEED_SCALE = MAX_LIN / 0.10
 DEADMAN_S = 0.3     # manual drive expires after this without a refresh
 TICK_HZ = 10.0
 RATE_WINDOW_S = 2.0
@@ -263,7 +267,11 @@ class DashboardNode(Node):
     def __init__(self, state):
         super().__init__('robot_dashboard')
         self.s = state
-        self.explorer = Explorer(ExplorerConfig())
+        k = SPEED_SCALE
+        self.explorer = Explorer(ExplorerConfig(
+            fwd_speed=0.10 * k, rev_speed=0.08 * k, scan_speed=0.08 * k, scan_approach=0.04 * k,
+            drift_speed=0.04 * k, turn_speed=min(0.40 * k, MAX_ANG * 0.9), look_speed=min(0.30 * k, MAX_ANG * 0.9),
+            max_lin=MAX_LIN, max_ang=MAX_ANG))
         self.nav = WaypointNav(NavConfig())
         self.pub = self.create_publisher(Twist, CMD_VEL_TOPIC, 10)
         self.estop_pub = self.create_publisher(Bool, E_STOP_TOPIC, 10)
@@ -278,7 +286,7 @@ class DashboardNode(Node):
         self.create_subscription(Image, TOPICS['camera'], lambda m: self._safe(lambda: self._color(m)), qos_profile_sensor_data)
         self.create_subscription(Image, TOPICS['depth'], lambda m: self._safe(lambda: self._depth(m)), qos_profile_sensor_data)
         self.create_subscription(CameraInfo, CAMERA_INFO_TOPIC, lambda m: self._safe(lambda: self._camera_info(m)), 10)
-        self.servo_cfg = ServoConfig()
+        self.servo_cfg = ServoConfig(max_lin=min(0.08 * SPEED_SCALE, MAX_LIN))
         self.create_subscription(UInt16, '/battery', lambda m: self._safe(lambda: self._battery(m)), 10)
         self.create_subscription(Log, '/rosout', lambda m: self._safe(lambda: self._log(m)), 100)
         self.create_timer(1.0 / TICK_HZ, lambda: self._safe(self._tick))

@@ -51,7 +51,7 @@ def test_stop_request_sends_zeros_not_silence():
 
 
 def test_caps_are_within_envelope():
-    assert dashboard.MAX_LIN <= 0.15
+    assert dashboard.MAX_LIN <= 0.20   # raised from 0.15 on 2026-11-28 (testbench speed-up)
     assert dashboard.MAX_ANG <= 0.8
     assert dashboard.DEADMAN_S <= 0.5
 
@@ -323,3 +323,12 @@ def test_unknown_voice_intent_is_not_acted_on():
 
 def chat_actions():
     return dashboard.chat.INTENT_ACTION
+
+
+def test_scaled_explorer_config_is_valid_under_the_caps():
+    node_cfg = dashboard.ExplorerConfig(
+        fwd_speed=0.10 * dashboard.SPEED_SCALE, rev_speed=0.08 * dashboard.SPEED_SCALE,
+        scan_speed=0.08 * dashboard.SPEED_SCALE, scan_approach=0.04 * dashboard.SPEED_SCALE,
+        drift_speed=0.04 * dashboard.SPEED_SCALE, max_lin=dashboard.MAX_LIN, max_ang=dashboard.MAX_ANG)
+    node_cfg.validate()
+    assert dashboard.MAX_LIN >= 0.10
