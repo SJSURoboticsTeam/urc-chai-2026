@@ -18,7 +18,7 @@ _RULES = (  # first match wins; order matters ("stop exploring" before "explore"
     ('estop', r"\b(e-?stop|emergency)\b"),
     ('stay', r"\b(stay|sit|halt|freeze|stop (exploring|following|moving)|stand (still|down))\b"),
     ('stop', r"\bstop\b"),
-    ('explore', r"\b(explore|exploration|map the (room|area))\b"),
+    ('explore', r"\b(explore|exploring|exploration|wander|roam|patrol|survey|scan|map|look around|go around|search)\b"),
     ('follow', r"\b(follow|heel|come with me)\b"),
     ('come', r"\b(come|come here|here)\b"),
     ('status', r"\b(status|battery|how are you|what are you doing)\b"),
@@ -49,8 +49,9 @@ def is_explore_mishear(text):
     return t in EXPLORE_MISHEARS
 
 
-HELP = ("I can follow (hold the tag at 1 m), come (closer), explore, stay, stop, "
-        "e-stop, and report status. Motion needs the 'let chat move the robot' switch.")
+HELP = ("I can follow (hold the tag at 1 m), come (closer), explore (also: wander, roam, patrol, "
+        "survey, scan, map, look around), stay, stop, e-stop, and report status. Motion needs the "
+        "'let chat move the robot' switch.")
 
 
 def llm_reply(url, model, system, history, text, timeout=25.0):

@@ -35,3 +35,10 @@ def test_explore_mishears_are_whole_utterances_only():
     assert chat.is_explore_mishear(' explorer ')
     assert not chat.is_explore_mishear('the floor is wet')
     assert not chat.is_explore_mishear('')
+
+
+def test_explore_synonyms():
+    for t in ('wander', 'roam', 'patrol', 'survey', 'scan the room', 'map', 'look around', 'go explore'):
+        assert chat.parse_command(t) == 'explore', t
+    assert chat.parse_command('stop exploring') == 'stay'
+    assert chat.parse_command("don't wander") is None

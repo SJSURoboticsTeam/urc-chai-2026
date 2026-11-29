@@ -132,7 +132,7 @@ scripts/run --json | python3 ../scripts/voice_bridge.py 'http://<tailscale-ip>:8
 
 ## Chat and voice commands
 
-The right-hand sidebar is a chat window. A line that matches a command runs it: **follow** (tag hold at 1 m), **come** (0.6 m), **explore**, **stay**, **stop**, **e-stop**, **status**. Anything else goes to a local LLM on the robot (the `llm` service, Ollama, `DASHBOARD_LLM_URL` / `DASHBOARD_LLM_MODEL`); the LLM only talks and never picks an action. Voice commands from the Voice bridge (`scripts/voice_bridge.py`) take the same path and appear in the chat with a microphone mark; Fetch and Give are not implemented.
+The right-hand sidebar is a chat window. A line that matches a command runs it: **follow** (tag hold at 1 m), **come** (0.6 m), **explore** (or wander, roam, patrol, survey, scan, map, look around; "floor" and "explorer" alone from voice), **stay**, **stop**, **e-stop**, **status**. Anything else goes to a local LLM on the robot (the `llm` service, Ollama, `DASHBOARD_LLM_URL` / `DASHBOARD_LLM_MODEL`); the LLM only talks and never picks an action. Voice commands from the Voice bridge (`scripts/voice_bridge.py`) take the same path and appear in the chat with a microphone mark; Fetch and Give are not implemented.
 
 - Stopping always works. Motion (follow, come, explore) works only while **let chat and voice move the robot (tethered)** is ticked; it clears on e-stop and on every dashboard restart.
 - Follow and come are the ArUco tag servo; explore is the LiDAR explorer. Both have the tethered-test caveat in Convention above.
