@@ -19,6 +19,10 @@ x-robot: &robot
   image: intel-sys-rover:latest
   network_mode: host
   ipc: host
+  # Zenoh locks its shared-memory pool in RAM. Docker's default limit (64 KB) makes that fail
+  # ("OS error 12") and every message silently goes over loopback instead.
+  ulimits:
+    memlock: -1
   env_file:
     - docker/zenoh.env
   environment:
@@ -37,6 +41,8 @@ services:
     container_name: intel-sys-zenohd
     network_mode: host
     ipc: host
+    ulimits:
+      memlock: -1
     command: ["bash", "-lc", "source /opt/ros/humble/setup.bash && ros2 run rmw_zenoh_cpp rmw_zenohd"]
     volumes:
       - ./:/workspaces/intel_sys:ro
