@@ -43,7 +43,7 @@ Found and fixed on the robot:
 
 Open:
 - Point-LIO's heading drifted about 13° on one short, unrecorded drive mixing driving and spins (RTAB-Map corrected it). The spin test rules out spinning alone. Record every drive until it shows up again.
-- Zenoh logs "Unable to create POSIX shm segment" (out of memory for its shared-memory pool) and falls back to normal transport; harmless so far.
+- Zenoh logs "Unable to create POSIX shm segment" (out of memory for its shared-memory pool) and falls back to normal transport; harmless so far. Cause found and fixed 2026-11-30: the containers' locked-memory limit ([ROADMAP.md](ROADMAP.md)).
 
 ## On the robot with the camera (2026-11-24)
 

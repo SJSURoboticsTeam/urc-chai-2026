@@ -1,32 +1,25 @@
 # Robot test day: everything built in the sim since 2026-11-24
 
-A checklist to work through on the rover in one session, fastest and most basic first. Everything here has run in the sim or on recorded bags, not on the robot ([ROADMAP.md](ROADMAP.md)). Each step says what proves it and what to do if it fails. Tick the boxes and write numbers next to them; they go into the roadmap afterwards.
+A checklist to work through on the rover in one session, fastest and most basic first. Steps 0–2 were done on 2026-11-30; from step 3 on, everything has run in the sim or on recorded bags, not on the robot ([ROADMAP.md](ROADMAP.md)). Each step says what proves it and what to do if it fails. Tick the boxes and write numbers next to them; they go into the roadmap afterwards.
 
 All commands run on the Jetson in the `slam-chain` worktree, `~/intel_sys_slam` (not the team's `~/intel_sys_workspaces`), unless they say otherwise.
 
 **Bring:** tape for floor marks, a tape measure, a box about 30 cm tall, an ArUco marker on a stick (5×5 dictionary, id 10; the follower detects ArUco, not AprilTag), someone at the physical stop whenever the wheels touch the floor.
 
-## 0. Update and rebuild (start first: the image build takes 30–90 minutes)
+## 0. Update and rebuild (done 2026-11-30)
+
+- [x] Image built; `PASS build`, `PASS colcon test` (81 tests). `intel-sys-rover:latest` is the new image, with `twist_mux`, `scipy` and the JPEG plugin; the untracked `.env` moved to `~/intel_sys_slam.env.bak`. The team's previous `:latest` is kept as `:team-old`, and the `slam-chain` image from 2026-11-23 as `:slam`.
+- The build took 22.6 minutes with the first large `apt` layer changed, and 88 s when only the last layers changed (the third-party build stays cached). Keep the Docker build cache; 16 GB of disk was free afterwards.
+- The branch history had been rewritten, so `git pull` could not fast-forward; the old tip is `backup/slam-chain-20261130` on the Jetson.
+- The old `build/` and `install/` broke the build (they pointed at deleted launch files) and were moved to `log/stale_20261130`. If a build fails with `can't copy ... doesn't exist`, move both aside and rebuild.
+
+To update again later:
 
 ```bash
-cd ~/intel_sys_slam && git status --short && git pull
-# One image for everything now: make the slam-chain image the latest, drop the old .env.
-docker tag intel-sys-rover:slam intel-sys-rover:latest && rm -f .env
-# Build the workspace on the current image, so steps 1-3 run today's code:
+cd ~/intel_sys_slam && git status --short && git pull --ff-only
+docker build --network host -f Dockerfile.rover -t intel-sys-rover:latest .    # only if the Dockerfile changed
 docker run --rm -v ~/intel_sys_slam:/workspaces/intel_sys intel-sys-rover:latest bash /workspaces/intel_sys/scripts/run_tests.sh 2>&1 | tail -12
-df -h /                                            # the image build needs about 20 GB free
-nohup env DOCKER_BUILDKIT=1 docker build --network host --progress=plain -f Dockerfile.rover -t intel-sys-rover:latest . > ~/build_image.log 2>&1 &
 ```
-
-On the current image the tour planner's tests fail (no `scipy`); everything else should pass. The new image adds `twist_mux` (who drives, e-stop) and `scipy`. **Steps 1–3 work on the current image** while the new one builds. When it is done, rebuild the workspace in it and restart the stacks:
-
-```bash
-tail -3 ~/build_image.log
-docker run --rm -v ~/intel_sys_slam:/workspaces/intel_sys intel-sys-rover:latest bash /workspaces/intel_sys/scripts/run_tests.sh 2>&1 | tail -12
-scripts/robot.sh down && scripts/robot.sh up
-```
-
-- [ ] Image built; `PASS build`, `PASS colcon test`, `PASS script tests`.
 
 ## 1. Zenoh checks (10 minutes, robot can stay still)
 
@@ -37,9 +30,12 @@ scripts/robot.sh up drivers
 docker exec -it stm32stack bash /workspaces/intel_sys/scripts/eval/zenoh/zenoh_check.sh
 ```
 
-- [ ] rmw_zenoh_cpp version printed: ______
-- [ ] Every line reads 10 msg/s, and the heavy-traffic line 10 Hz / 12 Hz, with shared memory **on**.
-- [ ] Same with shared memory **off**.
+- [x] rmw_zenoh_cpp version printed: 0.1.11 (2026-11-30, aarch64)
+- [x] Every line reads 10 msg/s, and the heavy-traffic line 10 Hz / 12 Hz, with shared memory **on**. The first run passed with shared memory failing (64 KB locked-memory limit, "OS error 12"); run again with the limit lifted, it passed with shared memory working.
+- [x] Same with shared memory **off**.
+- [ ] The real case: Nav2 with the camera cloud and a bag recorder running, shared memory working. The 2026-11-30 checks did not reproduce either Zenoh bug, both first seen on the Jetson.
+
+Shared memory now works on the live driver stacks (`memlock: -1` in `docker-compose.robot.yml`): no "OS error 12" in any container; numbers in the [roadmap](ROADMAP.md).
 
 **If shared memory on fails and off passes:** turn shared memory off in `docker/zenoh/session.json5`. If both fail at a restart, note which kind (SIGINT, SIGKILL or router).
 
@@ -49,15 +45,18 @@ docker exec -it stm32stack bash /workspaces/intel_sys/scripts/eval/zenoh/zenoh_c
 scripts/robot.sh logs stm32 | grep -E "twist_mux|relay|Front"
 ```
 
-Import `src/intel_sys_bringup/config/foxglove_layout.json` again (it changed: E-STOP/RELEASE buttons, teleop now on `/cmd_vel_teleop`, wider right column).
+Done 2026-11-30, wheels off the floor, on the image with `twist_mux` (before the rebuild that added the JPEG plugin). Import `src/intel_sys_bringup/config/foxglove_layout.json` again: the Image panel changed afterwards to the JPEG topic.
 
-- [ ] The log shows `twist_mux` subscribed to `cmd_vel`, `cmd_vel_teleop` and `e_stop` (after the rebuild; before it, a WARNING that it relays `/cmd_vel` only).
-- [ ] Teleop forward spins the wheels toward the sensor end.
-- [ ] Hold teleop, press **E-STOP**: wheels stop at once, teleop does nothing. **RELEASE**: teleop works again.
-- [ ] `scripts/robot.sh ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.1}}"` spins the wheels; holding teleop backward meanwhile overrides it; releasing teleop goes back to forward after about 0.5 s. Ctrl-C.
-- [ ] **USB unplug:** with `scripts/robot.sh logs -f stm32` open, unplug the STM32's USB for 3 s and plug it back. The log shows `STM32 link lost`, then `STM32 link back`, and `/imu_raw` resumes (`scripts/robot.sh ros2 topic hz /imu_raw`). If it doesn't come back, `/dev/rrc` may have moved; check `ls -l /dev/rrc`.
+- [x] The log shows `twist_mux` subscribed to `cmd_vel`, `cmd_vel_teleop` and `e_stop` (after the rebuild; before it, a WARNING that it relays `/cmd_vel` only).
+- [x] Teleop forward spins the wheels toward the sensor end.
+- [x] Hold teleop, press **E-STOP**: wheels stop at once, teleop does nothing. **RELEASE**: teleop works again.
+- [x] `scripts/robot.sh ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist "{linear: {x: 0.1}}"` spins the wheels; holding teleop backward meanwhile overrides it; releasing teleop goes back to forward after about 0.5 s. Ctrl-C. (`/cmd_vel_mux` went 0.1 → −0.15 while held → 0.1; the 0.5 s was not measured.)
+- [x] **USB unplug:** with `scripts/robot.sh logs -f stm32` open, unplug the STM32's USB for 3 s and plug it back. The log shows `STM32 link lost`, then `STM32 link back`, and `/imu_raw` resumes (`scripts/robot.sh ros2 topic hz /imu_raw`). If it doesn't come back, `/dev/rrc` may have moved; check `ls -l /dev/rrc`. (Out for 14 s, the USB hub with it; link back 2 s after it reappeared, IMU at 50 Hz. The camera also dropped for about 1 s just before, cause unknown, and recovered.)
+- [ ] The Image panel shows the camera (`/camera_view/image_raw/compressed`). On the robot the topic carries complete 72 KB frames at 15 Hz; not yet seen in Foxglove.
 
 ## 3. Point-LIO drift: recorded loops (20 minutes)
+
+First, a 10-second test recording with the robot still (then delete it): the bag has LiDAR, IMU and camera, and no `/compressed` topics. The recorder leaves those out since 2026-11-30, untested. Disk: 16 GB free, earlier bags were 1.2–4.1 GB each, so copy them off as you go.
 
 The 12° heading drift has never been recorded. Record LiDAR and IMU on every drive today:
 
