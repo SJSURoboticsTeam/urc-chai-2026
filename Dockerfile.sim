@@ -68,7 +68,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends \
     ros-humble-rtabmap-ros \
-    ros-humble-robot-localization \
+    ros-humble-robot-localization ros-humble-compressed-image-transport \
     ros-humble-rosbag2-storage-mcap ros-humble-tf2-tools \
     python3-pytest ros-humble-launch-testing-ament-cmake
 

@@ -150,9 +150,8 @@ services:
     # scripts/robot.sh binds it to the Tailscale address. Clients can publish (e.g. Nav2
     # goals), so it is not left on every interface.
     command: >
-      ros2 run foxglove_bridge foxglove_bridge --ros-args
-      -p address:=${FOXGLOVE_ADDRESS:-127.0.0.1} -p port:=8765
-      -p send_buffer_limit:=100000000
+      ros2 launch intel_sys_bringup foxglove.launch.py
+      address:=${FOXGLOVE_ADDRESS:-127.0.0.1}
     restart: unless-stopped
 
   # Stream and transform health on /diagnostics, for Foxglove's Diagnostics panel.

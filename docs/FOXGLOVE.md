@@ -7,7 +7,7 @@ The bridge starts with every `scripts/robot.sh up` (Tailscale address, port 8765
 | Panel | Shows / does |
 |---|---|
 | 3D (display frame `odom`) | Robot, `/lidar/points`, RTAB-Map `/map`, global and local costmaps, `/plan`, `/local_plan`, the followed tag and its goal. Its publish tool (toolbar, top right) has two modes: **Publish pose** sends a Nav2 goal on `/goal_pose`; **Publish pose estimate** tells RTAB-Map where the robot is (`/rtabmap/initialpose`), for when it was started away from the map's origin without the camera: click where the robot stands on the drawn map and drag toward where it faces. |
-| Image | `/camera/image_raw` |
+| Image | `/camera_view/image_raw/compressed`: the camera as JPEG (about 1 MB/s instead of 14), encoded only while someone watches |
 | Diagnostics | `/diagnostics`: `robot_health` (stream rates and freshness, `odom` and `map` TF age) and Nav2's lifecycle state |
 | Follow tag ON/OFF | `/tag_follower/enable` (needs `scripts/robot.sh up follow`, or the sim's `mode:=follow`) |
 | Explore START/STOP | `/frontier_explorer/start`, `/stop` (needs `scripts/robot.sh up`, or the sim's default mode); its state is shown below the buttons |

@@ -10,8 +10,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 NAME="${1:?usage: $0 <name> [--all]}"
 OUT="bags/${NAME}_$(date +%Y%m%d_%H%M%S)"
-EXCLUDE=(-x '/(point_lio|rtabmap)/.*')
-[[ "${2:-}" == "--all" ]] && EXCLUDE=()
+# Never the JPEG copies (Foxglove's camera_view, and any image_transport adds to a publisher):
+# recording them would make their publishers encode every frame.
+JPEG='/camera_view/.*|.*/compressed(Depth)?'
+EXCLUDE=(-x "/(point_lio|rtabmap)/.*|$JPEG")
+[[ "${2:-}" == "--all" ]] && EXCLUDE=(-x "$JPEG")
 mkdir -p bags
 # Detached with a fixed name, so Ctrl-C (or a kill of this script) stops the recorder
 # with SIGINT and the bag is closed properly.

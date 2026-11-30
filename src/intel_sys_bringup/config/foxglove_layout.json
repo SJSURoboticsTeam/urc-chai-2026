@@ -97,9 +97,9 @@
     },
     "Image!camera": {
       "imageMode": {
-        "imageTopic": "/camera/image_raw"
+        "imageTopic": "/camera_view/image_raw/compressed"
       },
-      "imageTopic": "/camera/image_raw"
+      "imageTopic": "/camera_view/image_raw/compressed"
     },
     "DiagnosticSummary!health": {
       "minLevel": 0,

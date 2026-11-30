@@ -106,17 +106,15 @@ def generate_launch_description():
         condition=IfCondition(PythonExpression(
             ["'true' if '", mode, "' == 'follow' and '", LaunchConfiguration('walking_tag'), "' == 'true' else 'false'"])))
 
-    # 5. Foxglove Studio WebSocket Bridge
-    foxglove_bridge_node = Node(
-        package='foxglove_bridge',
-        executable='foxglove_bridge',
-        name='foxglove_bridge',
-        output='screen',
-        parameters=[{
+    # 5. Foxglove bridge and the camera as JPEG
+    foxglove_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(PathJoinSubstitution([
+            FindPackageShare('intel_sys_bringup'), 'launch', 'foxglove.launch.py'])),
+        launch_arguments={
+            'address': '0.0.0.0',
             'port': LaunchConfiguration('foxglove_port'),
-            'send_buffer_limit': 100000000,
-            'use_sim_time': True
-        }],
+            'use_sim_time': 'true',
+        }.items(),
         condition=IfCondition(LaunchConfiguration('use_foxglove'))
     )
 
@@ -143,5 +141,5 @@ def generate_launch_description():
         explorer_launch,
         follow_launch,
         walking_tag,
-        foxglove_bridge_node
+        foxglove_launch
     ])

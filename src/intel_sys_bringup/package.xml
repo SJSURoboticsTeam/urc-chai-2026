@@ -16,6 +16,8 @@
   <depend>intel_sys_navigation</depend>
   <depend>intel_sys_sim</depend>
   <depend>foxglove_bridge</depend>
+  <exec_depend>image_transport</exec_depend>
+  <exec_depend>compressed_image_transport</exec_depend>
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>ament_lint_common</test_depend>
