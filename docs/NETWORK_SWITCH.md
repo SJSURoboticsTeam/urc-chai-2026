@@ -33,8 +33,9 @@ Keep ports 1 and 2 (radios) EMPTY in this profile: two radios bridged into one
 L2 domain can loop.
 Multicast page: IGMP Snooping off, "Block Unknown Multicast" off (mDNS is multicast).
 
-Current bench layout: Mac on port 8, camera Pis (scout, feet, module2) on 3, 4, 5,
-ports 1, 2, 6, 7 empty.
+**Current state (2026-12-02): NO VLANS, saved.** Bench layout: laptop on port 8,
+camera Pis (scout, feet, module2) on 3, 4, 5; ports 1, 2, 6, 7 empty.
+Verified: all three modules discoverable and streaming by name from port 8.
 
 ## Gotchas learned
 - **Unsaved changes revert on power cycle.** Activating NO VLANS without
@@ -49,7 +50,15 @@ ports 1, 2, 6, 7 empty.
   port 1. The Netgear discovery tool found nothing from a trunk port.
 - Factory default (reset pinhole ~5 s) is flat/unmanaged-like: `192.168.0.239` or DHCP.
 
+- **Activating Basic 802.1Q from the mode page resets the ports** to Access VLAN 1
+  (Default) and drops VLANs 10/50. To get profile A back, restore the `.cfg`
+  (Maintenance -> Restore Configuration; the switch reboots, ~1 min).
+- **The laptop needs an untagged address on the cable**, e.g.
+  `sudo ifconfig en8 alias 192.168.1.2/24`. A macOS VLAN interface (`vlan10`)
+  took over the route to 192.168.1.x and made the switch UI unreachable.
+- Pis that still have only VLAN networking are invisible in NO VLANS.
+
 ## Restore / switch profiles
 1. A -> B: unplug ports 1 and 2, VLAN -> NO VLANS -> Activate, Save, Multicast off.
-2. B -> A: VLAN -> Basic 802.1Q (ports 1=10 access, 2=50 access, 3-8 trunk), or
-   restore the `.cfg`. Then replug radios.
+2. B -> A: restore the `.cfg` (activating Basic 802.1Q alone resets ports to VLAN 1).
+   Then replug radios on 1 (VLAN 10) and 2 (VLAN 50).
