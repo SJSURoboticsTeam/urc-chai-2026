@@ -15,6 +15,12 @@ The bridge starts with every `scripts/robot.sh up` (Tailscale address, port 8765
 | Teleop | `/cmd_vel_teleop`, 0.15 m/s and 0.5 rad/s. Check the speeds in the panel settings after importing. Teleop overrides Nav2 while held (`twist_mux`, see below). `mecanum_controller` caps every source at 0.3 m/s and 1.0 rad/s and stops after 0.5 s without commands. |
 | Plot, Log | `/battery` (raw board value), `/rosout` warnings and errors |
 
+## Test-bench GPS
+
+With the bench stack running and the u-blox receiver connected over USB, run `scripts/gps_check.sh` on the Jetson. It publishes `/gps/fix` for up to two minutes using the rover image already on the bench. If a serial monitor is reading the GPS, close it first.
+
+In Foxglove, add a **Raw Messages** panel and enter `/gps/fix`. The **Diagnostics** panel shows `streams: GPS` with the fix state. Indoors, `STATUS_NO_FIX` means messages are arriving without a satellite fix. Stop the script and the diagnostics row should report stale GPS data within about four seconds.
+
 ## Who drives
 
 `twist_mux` (started with the STM32 stack, `intel_sys_hardware/launch/cmd_vel_mux.launch.py`, config `config/twist_mux.yaml`) picks one input and sends it to `/cmd_vel_mux`, which the wheels follow:
