@@ -28,6 +28,8 @@ TF_CHECKS = [
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='false'),
+        DeclareLaunchArgument('gps_topic', default_value='',
+                              description='Optional NavSatFix topic, e.g. /gps/fix'),
         Node(
             package='intel_sys_hardware',
             executable='robot_health',
@@ -36,6 +38,7 @@ def generate_launch_description():
             parameters=[{
                 'checks': CHECKS,
                 'tf_checks': TF_CHECKS,
+                'gps_topic': ParameterValue(LaunchConfiguration('gps_topic'), value_type=str),
                 'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
             }],
         ),

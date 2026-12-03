@@ -16,6 +16,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, QoSReliabilityPolicy
 from rclpy.time import Time
 from rosidl_runtime_py.utilities import get_message
+from sensor_msgs.msg import NavSatFix, NavSatStatus
 from tf2_ros import Buffer, TransformListener
 
 from intel_sys_hardware.health import ERROR, OK, WARN, parse_check
@@ -45,11 +46,42 @@ class RobotHealth(Node):
             qos = QoSProfile(depth=5, reliability=QoSReliabilityPolicy.BEST_EFFORT)
             self.create_subscription(msg_class, c.topic,
                                      lambda _m, c=c: c.mark(time.monotonic()), qos)
+        self.gps_topic = self.declare_parameter('gps_topic', '').value
+        self.gps_stale_s = self.declare_parameter('gps_stale_s', 3.0).value
+        self.gps_last_received = None
+        self.gps_has_fix = False
+        if self.gps_topic:
+            qos = QoSProfile(depth=5, reliability=QoSReliabilityPolicy.BEST_EFFORT)
+            self.create_subscription(NavSatFix, self.gps_topic, self.gps_callback, qos)
         self.tf = Buffer()
         self.tf_listener = TransformListener(self.tf, self)
         self.pub = self.create_publisher(DiagnosticArray, '/diagnostics', 10)
         self.create_timer(1.0, self.publish)
         self.get_logger().info(f'{len(self.checks)} stream checks, {len(self.tf_checks)} TF checks')
+
+    def gps_callback(self, msg):
+        self.gps_last_received = time.monotonic()
+        self.gps_has_fix = (
+            msg.status.status >= NavSatStatus.STATUS_FIX
+            and -90.0 <= msg.latitude <= 90.0
+            and -180.0 <= msg.longitude <= 180.0
+        )
+
+    def gps_diagnostic(self, now):
+        age = None if self.gps_last_received is None else now - self.gps_last_received
+        if age is None:
+            level, message = WARN, 'No GPS messages yet'
+        elif age >= self.gps_stale_s:
+            level, message = WARN, 'GPS data stale'
+        elif not self.gps_has_fix:
+            level, message = WARN, 'No satellite fix'
+        else:
+            level, message = OK, 'GPS fix'
+        return DiagnosticStatus(
+            level=LEVELS[level], name='streams: GPS', message=message,
+            hardware_id=self.gps_topic,
+            values=[KeyValue(key='topic', value=self.gps_topic),
+                    KeyValue(key='age_s', value='' if age is None else f'{age:.2f}')])
 
     def tf_status(self, parent, child, stale_s, optional):
         try:
@@ -81,6 +113,8 @@ class RobotHealth(Node):
             msg.status.append(DiagnosticStatus(
                 level=LEVELS[level], name=f'tf: {parent} -> {child}', message=text,
                 hardware_id=f'{parent}->{child}'))
+        if self.gps_topic:
+            msg.status.append(self.gps_diagnostic(now))
         self.pub.publish(msg)
 
 

@@ -158,5 +158,5 @@ services:
   health:
     <<: *robot
     container_name: robot-health
-    command: ros2 launch intel_sys_hardware health.launch.py
+    command: ros2 launch intel_sys_hardware health.launch.py gps_topic:=/gps/fix
     restart: unless-stopped
