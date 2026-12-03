@@ -35,7 +35,8 @@ Multicast page: IGMP Snooping off, "Block Unknown Multicast" off (mDNS is multic
 
 **Current state (2026-12-02): NO VLANS, saved.** Bench layout: laptop on port 8,
 camera Pis (scout, feet, module2) on 3, 4, 5; ports 1, 2, 6, 7 empty.
-Verified: all three modules discoverable and streaming by name from port 8.
+Verified from port 8: all three modules discoverable by name; scout and feet
+streaming (module2's camera not detected, a hardware issue).
 
 ## Gotchas learned
 - **Unsaved changes revert on power cycle.** Activating NO VLANS without
@@ -49,7 +50,6 @@ Verified: all three modules discoverable and streaming by name from port 8.
   an alias in that subnet (`sudo ifconfig <if> alias 192.168.1.2/24`) and plug into
   port 1. The Netgear discovery tool found nothing from a trunk port.
 - Factory default (reset pinhole ~5 s) is flat/unmanaged-like: `192.168.0.239` or DHCP.
-
 - **Activating Basic 802.1Q from the mode page resets the ports** to Access VLAN 1
   (Default) and drops VLANs 10/50. To get profile A back, restore the `.cfg`
   (Maintenance -> Restore Configuration; the switch reboots, ~1 min).
