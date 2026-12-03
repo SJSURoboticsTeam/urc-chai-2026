@@ -1,0 +1,23 @@
+# Dumb camera module: serves its own camera at rtsp://<hostname>.local:8554/cam
+logLevel: info
+rtsp: yes
+rtspTransports: [tcp, udp]
+rtspAddress: :8554
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+api: no
+metrics: no
+pprof: no
+playback: no
+paths:
+  cam:
+    source: rpiCamera
+    rpiCameraWidth: 1280
+    rpiCameraHeight: 960
+    rpiCameraFPS: 30
+    rpiCameraBitrate: 2500000
+    rpiCameraIDRPeriod: 30
+    rpiCameraHFlip: false
+    rpiCameraVFlip: false

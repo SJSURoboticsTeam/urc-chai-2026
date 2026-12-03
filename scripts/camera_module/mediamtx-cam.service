@@ -1,0 +1,13 @@
+[Unit]
+Description=Camera module RTSP server (MediaMTX)
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/mediamtx /etc/mediamtx-cam.yml
+Restart=always
+RestartSec=3
+User=robo
+Group=video
+
+[Install]
+WantedBy=multi-user.target
