@@ -1,0 +1,12 @@
+# Camera module settings. Edit this file on the SD card's boot partition
+# (it shows up as "bootfs" on any laptop), then put the card in the Pi.
+# Read at every boot. Stream: rtsp://<id>.local:8554/cam
+#   browser: http://<id>.local:8889/cam (WebRTC) or http://<id>.local:8888/cam (HLS)
+id=newcam
+# flip=yes rotates the image 180 degrees (camera mounted upside down)
+flip=no
+# optional
+width=1280
+height=960
+fps=30
+bitrate=2500000

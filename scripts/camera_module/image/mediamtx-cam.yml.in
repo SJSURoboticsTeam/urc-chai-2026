@@ -1,0 +1,26 @@
+# Generated at boot from /boot/firmware/module.txt by module-boot.
+logLevel: warn
+rtsp: yes
+rtspTransports: [tcp, udp]
+rtspAddress: :8554
+rtmp: no
+hls: yes
+hlsAddress: :8888
+hlsVariant: mpegts
+webrtc: yes
+webrtcAddress: :8889
+srt: no
+api: no
+metrics: no
+pprof: no
+playback: no
+paths:
+  cam:
+    source: rpiCamera
+    rpiCameraWidth: @WIDTH@
+    rpiCameraHeight: @HEIGHT@
+    rpiCameraFPS: @FPS@
+    rpiCameraBitrate: @BITRATE@
+    rpiCameraIDRPeriod: 30
+    rpiCameraHFlip: @FLIP@
+    rpiCameraVFlip: @FLIP@

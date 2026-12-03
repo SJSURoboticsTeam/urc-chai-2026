@@ -4,24 +4,30 @@ Updated 2026-12-02. **Plug and play:** plug a module and a laptop into the switc
 then read the stream by name. No server, no static IPs, no VLANs, no password to view.
 
     rtsp://<id>.local:8554/cam      H.264 1280x960 @30, no login
+    http://<id>.local:8889/cam      same stream in a browser (WebRTC; HLS on :8888)
     dns-sd -B _rover-module._tcp    lists every module on the network (macOS)
     avahi-browse -rt _rover-module._tcp   (Linux / Jetson)
 
 Switch settings: `docs/NETWORK_SWITCH.md` (must be in **NO VLANS** for this).
 
+**Make a new module: `scripts/camera_module/image/README.md`** (flash the golden
+image with `flash_module.sh <image> <id> [flip]`, plug in). All three modules run
+the same generic image; per-module settings live in `bootfs/module.txt`.
+
 ## Status (verified 2026-12-02, switch NO VLANS, laptop on port 8)
 | ID | Stream | Notes |
 |---|---|---|
-| `scout` | OK, 32 fps by name | image rotated 90 deg (camera only flips 180): rotate in the consumer |
+| `scout` | OK, 32 fps by name, browser OK | image rotated 90 deg (camera only flips 180): rotate in the consumer |
 | `feet` | OK, 32 fps by name | HFlip+VFlip on. Was `feet-2.local` (avahi name clash), fixed |
 | `module2` | OK by name (17 fps measured in a dim room) | camera was not detected until the ribbon was reseated (it worked loose during SD swaps) |
 
-## How a module works
+## How a module works (details: `scripts/camera_module/image/README.md`)
+- **Boot:** `module-boot.service` reads `bootfs/module.txt` every boot and writes
+  hostname, network profile, discovery record, stream config and SSH host keys
+  (keys generated once, kept in `bootfs/module-keys/`). cloud-init is disabled.
 - **Network:** NetworkManager profile `flat` on `eth0`: DHCP if a server exists,
   else a fixed link-local IPv4 `169.254.<mac5>.<mac6>`, plus IPv6 link-local.
-  Works on a bare switch with nothing else on it. The old `eth0.10`/`eth0.50`
-  VLAN profiles are still present as a fallback (idle on a flat switch); remove
-  them once nobody needs the old network.
+  Works on a bare switch with nothing else on it. The old VLAN profiles are removed.
 - **Name/ID:** hostname = ID. avahi publishes `<id>.local` and a service record
   `_rover-module._tcp` (TXT `id`, `type=camera`, `path=/cam`, `proto=rtsp`).
   avahi is limited to `eth0` (`allow-interfaces=eth0`): with VLAN sub-interfaces
@@ -66,14 +72,12 @@ the laptop on port 1 (VLAN 10), then use `192.168.1.4x`.
 - Pi clocks are wrong (no RTC, no NTP): add time sync.
 - A raw image of scout (pre-flat) is in `~/pi-images/` on the operator Mac (not in git).
 
-## Next (easier and faster)
-1. Check module2's frame rate in normal light (17 fps vs 32 on the others).
-2. **Golden SD image** from scout (flat net, MediaMTX, avahi record, cloud-init
-   disabled). New module = flash, set ID, plug in.
-3. ID from the boot partition (`module.txt`: id, rotation) so no SSH is needed.
-4. **Browser viewing:** enable MediaMTX WebRTC -> `http://<id>.local:8889/cam`.
-5. Small laptop command: list modules, open streams.
+## Next
+1. Capture the golden image from scout's card (`capture_image.sh`) and test
+   `flash_module.sh` on a spare card.
+2. Check module2's frame rate in normal light (17 fps vs 32 on the others).
+3. Small laptop command: list modules, open streams.
 6. Key-only SSH; time sync (chrony); hardware watchdog.
 7. Dashboard / ROS: browse `_rover-module._tcp` and pull (Jetson on the switch;
    container needs host networking for `.local`).
-8. Remove the old VLAN profiles and `cam.sh` once all modules are proven.
+8. Remove `cam.sh` from the image.

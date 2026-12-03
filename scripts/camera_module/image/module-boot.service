@@ -1,0 +1,15 @@
+[Unit]
+Description=Camera module: apply /boot/firmware/module.txt
+DefaultDependencies=no
+After=local-fs.target
+RequiresMountsFor=/boot/firmware
+Before=network-pre.target NetworkManager.service avahi-daemon.service ssh.service mediamtx-cam.service
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/module-boot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=sysinit.target
