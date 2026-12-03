@@ -35,8 +35,7 @@ Multicast page: IGMP Snooping off, "Block Unknown Multicast" off (mDNS is multic
 
 **Current state (2026-12-02): NO VLANS, saved.** Bench layout: laptop on port 8,
 camera Pis (scout, feet, module2) on 3, 4, 5; ports 1, 2, 6, 7 empty.
-Verified from port 8: all three modules discoverable by name; scout and feet
-streaming (module2's camera not detected, a hardware issue).
+Verified from port 8: all three modules discoverable and streaming by name.
 
 ## Gotchas learned
 - **Unsaved changes revert on power cycle.** Activating NO VLANS without

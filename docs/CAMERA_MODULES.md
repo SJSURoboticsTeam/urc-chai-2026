@@ -14,7 +14,7 @@ Switch settings: `docs/NETWORK_SWITCH.md` (must be in **NO VLANS** for this).
 |---|---|---|
 | `scout` | OK, 32 fps by name | image rotated 90 deg (camera only flips 180): rotate in the consumer |
 | `feet` | OK, 32 fps by name | HFlip+VFlip on. Was `feet-2.local` (avahi name clash), fixed |
-| `module2` | **camera not detected** | network/ID/SSH OK. `rpicam-hello --list-cameras` -> "No cameras available!". Ribbon likely loose after SD swaps: reseat it |
+| `module2` | OK by name (17 fps measured in a dim room) | camera was not detected until the ribbon was reseated (it worked loose during SD swaps) |
 
 ## How a module works
 - **Network:** NetworkManager profile `flat` on `eth0`: DHCP if a server exists,
@@ -67,7 +67,7 @@ the laptop on port 1 (VLAN 10), then use `192.168.1.4x`.
 - A raw image of scout (pre-flat) is in `~/pi-images/` on the operator Mac (not in git).
 
 ## Next (easier and faster)
-1. Reseat module2's camera ribbon; verify `rtsp://module2.local:8554/cam`.
+1. Check module2's frame rate in normal light (17 fps vs 32 on the others).
 2. **Golden SD image** from scout (flat net, MediaMTX, avahi record, cloud-init
    disabled). New module = flash, set ID, plug in.
 3. ID from the boot partition (`module.txt`: id, rotation) so no SSH is needed.
