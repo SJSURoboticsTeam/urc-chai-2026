@@ -12,8 +12,8 @@
 #
 # Least privilege: only the STM32 stack gets privileged /dev access (the board can
 # re-enumerate as a different ttyACM). The LiDAR is on Ethernet. The camera gets the
-# video and USB device classes only, not privileged mode. Nothing else touches
-# hardware, and nothing can write to the workspace.
+# video and USB device classes only, not privileged mode. The optional GPS gets
+# just its serial device. Runtime services mount the workspace read-only.
 
 x-robot: &robot
   image: intel-sys-rover:latest
@@ -158,5 +158,21 @@ services:
   health:
     <<: *robot
     container_name: robot-health
-    command: ros2 launch intel_sys_hardware health.launch.py gps_topic:=/gps/fix
+    environment:
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
+      - GPS_TOPIC=${GPS_TOPIC:-}
+    command: ros2 launch intel_sys_hardware health.launch.py
     restart: unless-stopped
+
+  gps:
+    <<: *robot
+    image: intel-sys-gps:latest
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.gps
+    profiles: [gps]
+    devices:
+      - "${GPS_DEVICE:-/dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_7_-_GPS_GNSS_Receiver-if00}:/dev/gps:rw"
+    command: >-
+      ros2 run nmea_navsat_driver nmea_serial_driver --ros-args
+      -r __ns:=/gps -p port:=/dev/gps -p baud:=9600 -p frame_id:=gps_link

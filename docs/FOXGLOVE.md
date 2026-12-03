@@ -17,9 +17,15 @@ The bridge starts with every `scripts/robot.sh up` (Tailscale address, port 8765
 
 ## Test-bench GPS
 
-With the bench stack running and the u-blox receiver connected over USB, run `scripts/gps_check.sh` on the Jetson. It publishes `/gps/fix` for up to two minutes using the rover image already on the bench. If a serial monitor is reading the GPS, close it first.
+With the bench stack running and the u-blox receiver connected over USB, close any serial monitor and run this on the Jetson:
 
-In Foxglove, add a **Raw Messages** panel and enter `/gps/fix`. The **Diagnostics** panel shows `streams: GPS` with the fix state. Indoors, `STATUS_NO_FIX` means messages are arriving without a satellite fix. Stop the script and the diagnostics row should report stale GPS data within about four seconds.
+```bash
+GPS_TOPIC=/gps/fix docker compose -f docker-compose.robot.yml up -d --build --no-deps gps health
+```
+
+Compose starts the optional GPS service and enables its health check. The first build adds `nmea_navsat_driver` to a separate container image. To use another receiver, set `GPS_DEVICE` to its `/dev/serial/by-id/` path. You can put `GPS_TOPIC=/gps/fix` in `.env` to keep the health check enabled on later starts.
+
+In Foxglove, add a **Raw Messages** panel and enter `/gps/fix`. The **Diagnostics** panel shows `streams: GPS` with the fix state and message rate. Indoors, `STATUS_NO_FIX` means messages are arriving without a satellite fix. Run `docker compose -f docker-compose.robot.yml stop gps` to check that the row reports the stream going silent after about four seconds.
 
 ## Who drives
 
