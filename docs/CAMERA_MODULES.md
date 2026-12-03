@@ -73,8 +73,10 @@ the laptop on port 1 (VLAN 10), then use `192.168.1.4x`.
 - A raw image of scout (pre-flat) is in `~/pi-images/` on the operator Mac (not in git).
 
 ## Next
-1. Capture the golden image from scout's card (`capture_image.sh`) and test
-   `flash_module.sh` on a spare card.
+1. Golden image captured 2026-12-02 from scout's 16 GB card:
+   `~/pi-images/camera-module-20261202.img.gz` on the operator Mac (1.95 GB, not in git;
+   sha256 `c1a7d5ed317657aca67dedb7e675200874776c2a91ed3260caaa59e80f438720`).
+   `flash_module.sh` not yet tested on a spare card (the card reader wasn't detected).
 2. Check module2's frame rate in normal light (17 fps vs 32 on the others).
 3. Small laptop command: list modules, open streams.
 6. Key-only SSH; time sync (chrony); hardware watchdog.
