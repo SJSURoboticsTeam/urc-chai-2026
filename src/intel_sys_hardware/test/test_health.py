@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from intel_sys_hardware.health import ERROR, OK, WARN, Check, parse_check
@@ -43,3 +45,39 @@ def test_parse_check():
     assert not parse_check('imu|/imu_raw|sensor_msgs/msg/Imu|50|1').optional
     with pytest.raises(ValueError):
         parse_check('too|few')
+
+
+@pytest.fixture
+def gps_check():
+    return parse_check('GPS|/gps/fix|sensor_msgs/msg/NavSatFix|0.5|3|optional')
+
+
+def fix_message(status, latitude, longitude):
+    return SimpleNamespace(status=SimpleNamespace(status=status), latitude=latitude, longitude=longitude)
+
+
+def test_gps_fix_reports_rate(gps_check):
+    msg = fix_message(0, 37.0, -122.0)
+    gps_check.mark(0, msg)
+    gps_check.mark(1, msg)
+    assert gps_check.status(1) == (OK, 'GPS fix: 1.0 Hz')
+
+
+def test_gps_no_fix_warns_while_messages_arrive(gps_check):
+    gps_check.mark(0, fix_message(0, 37.0, -122.0))
+    gps_check.mark(1, fix_message(-1, float('nan'), float('nan')))
+    assert gps_check.status(1) == (WARN, 'No satellite fix: 1.0 Hz')
+
+
+def test_stale_gps_overrides_last_fix(gps_check):
+    msg = fix_message(0, 37.0, -122.0)
+    gps_check.mark(0, msg)
+    gps_check.mark(1, msg)
+    assert gps_check.status(5) == (WARN, 'silent for 4 s')
+
+
+def test_gps_rejects_invalid_coordinates(gps_check):
+    msg = fix_message(0, float('nan'), -122.0)
+    gps_check.mark(0, msg)
+    gps_check.mark(1, msg)
+    assert gps_check.status(1) == (WARN, 'Invalid GPS coordinates: 1.0 Hz')

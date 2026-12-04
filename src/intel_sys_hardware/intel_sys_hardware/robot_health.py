@@ -44,7 +44,7 @@ class RobotHealth(Node):
                 continue
             qos = QoSProfile(depth=5, reliability=QoSReliabilityPolicy.BEST_EFFORT)
             self.create_subscription(msg_class, c.topic,
-                                     lambda _m, c=c: c.mark(time.monotonic()), qos)
+                                     lambda msg, c=c: c.mark(time.monotonic(), msg), qos)
         self.tf = Buffer()
         self.tf_listener = TransformListener(self.tf, self)
         self.pub = self.create_publisher(DiagnosticArray, '/diagnostics', 10)

@@ -22,3 +22,6 @@ results/
 
 # Robot runtime data (RTAB-Map database)
 data/
+
+# Local Docker Compose settings
+.env

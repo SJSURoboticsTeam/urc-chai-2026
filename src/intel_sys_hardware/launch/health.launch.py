@@ -6,7 +6,7 @@ erroring when silent. /map is not checked: RTAB-Map republishes it only when the
 changes, so it is quiet whenever the robot stands still.
 """
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
+from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
@@ -25,18 +25,30 @@ TF_CHECKS = [
 ]
 
 
-def generate_launch_description():
-    return LaunchDescription([
-        DeclareLaunchArgument('use_sim_time', default_value='false'),
+def launch_health(context):
+    gps_topic = LaunchConfiguration('gps_topic').perform(context)
+    checks = list(CHECKS)
+    if gps_topic:
+        checks.append(f'GPS|{gps_topic}|sensor_msgs/msg/NavSatFix|0.5|3|optional')
+    return [
         Node(
             package='intel_sys_hardware',
             executable='robot_health',
             name='robot_health',
             output='screen',
             parameters=[{
-                'checks': CHECKS,
+                'checks': checks,
                 'tf_checks': TF_CHECKS,
                 'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'), value_type=bool),
             }],
         ),
+    ]
+
+
+def generate_launch_description():
+    return LaunchDescription([
+        DeclareLaunchArgument('use_sim_time', default_value='false'),
+        DeclareLaunchArgument('gps_topic', default_value='',
+                              description='Optional NavSatFix topic, e.g. /gps/fix'),
+        OpaqueFunction(function=launch_health),
     ])
