@@ -17,15 +17,15 @@ The bridge starts with every `scripts/robot.sh up` (Tailscale address, port 8765
 
 ## Test-bench GPS
 
-With the bench stack running and the u-blox receiver connected over USB, close any serial monitor and run this on the Jetson:
+The GPS driver ships in the rover image. If the bench is using an older image, rebuild it with the usual [setup steps](GETTING_STARTED.md#setting-up-a-new-machine). With the bench stack running and the u-blox receiver connected over USB, close any serial monitor and run this on the Jetson:
 
 ```bash
-GPS_TOPIC=/gps/fix docker compose -f docker-compose.robot.yml up -d --build --no-deps gps health
+GPS_TOPIC=/gps/fix scripts/robot.sh --profile gps up -d --no-deps gps health
 ```
 
-Compose starts the optional GPS service and enables its health check. The first build adds `nmea_navsat_driver` to a separate container image. To use another receiver, set `GPS_DEVICE` to its `/dev/serial/by-id/` path. You can put `GPS_TOPIC=/gps/fix` in `.env` to keep the health check enabled on later starts.
+This starts the optional GPS service and enables its health check. To use another receiver, set `GPS_DEVICE` to its `/dev/serial/by-id/` path. You can put `GPS_TOPIC=/gps/fix` in your local `.env` to keep the health check enabled on later starts.
 
-In Foxglove, add a **Raw Messages** panel and enter `/gps/fix`. The **Diagnostics** panel shows `streams: GPS` with the fix state and message rate. Indoors, `STATUS_NO_FIX` means messages are arriving without a satellite fix. Run `docker compose -f docker-compose.robot.yml stop gps` to check that the row reports the stream going silent after about four seconds.
+In Foxglove, add a **Raw Messages** panel and enter `/gps/fix`. The **Diagnostics** panel shows `streams: GPS` with the fix state and message rate. Indoors, `STATUS_NO_FIX` means messages are arriving without a satellite fix. Run `scripts/robot.sh --profile gps stop gps` to check that the row reports the stream going silent after about four seconds. `scripts/robot.sh down` also stops GPS when you shut down the bench stack.
 
 ## Who drives
 

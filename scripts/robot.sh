@@ -6,6 +6,7 @@
 #   scripts/robot.sh up follow     # drivers, health, Foxglove + tag following:
 #                                  #   Point-LIO, Nav2 in odom on the live LiDAR, follower (off until Follow)
 #   scripts/robot.sh up drivers    # drivers (STM32, LiDAR, camera), robot description, health, Foxglove
+#   scripts/robot.sh down         # stop the stack, including the optional GPS service
 #   scripts/robot.sh ros2 topic hz /odom   # ros2 CLI on the robot's middleware
 #   scripts/robot.sh <compose args>        # anything else, e.g. ps, logs -f lidar, down
 #
@@ -88,5 +89,8 @@ fi
 #   scripts/robot.sh ros2 topic hz /lidar/points_raw
 if [[ "${1:-}" == "ros2" ]]; then
   exec docker compose exec lidar /ros_entrypoint_intel_sys.sh "$@"
+fi
+if [[ "${1:-}" == "down" ]]; then
+  exec docker compose --profile gps "$@"
 fi
 exec docker compose "$@"

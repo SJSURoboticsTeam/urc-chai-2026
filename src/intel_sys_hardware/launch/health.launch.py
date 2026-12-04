@@ -7,7 +7,7 @@ changes, so it is quiet whenever the robot stands still.
 """
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
-from launch.substitutions import EnvironmentVariable, LaunchConfiguration
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -48,7 +48,7 @@ def launch_health(context):
 def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('use_sim_time', default_value='false'),
-        DeclareLaunchArgument('gps_topic', default_value=EnvironmentVariable('GPS_TOPIC', default_value=''),
+        DeclareLaunchArgument('gps_topic', default_value='',
                               description='Optional NavSatFix topic, e.g. /gps/fix'),
         OpaqueFunction(function=launch_health),
     ])

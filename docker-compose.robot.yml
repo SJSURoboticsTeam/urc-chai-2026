@@ -158,18 +158,14 @@ services:
   health:
     <<: *robot
     container_name: robot-health
-    environment:
-      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
-      - GPS_TOPIC=${GPS_TOPIC:-}
-    command: ros2 launch intel_sys_hardware health.launch.py
+    # ROS Humble rejects a launch argument with an empty value.
+    command: >-
+      ros2 launch intel_sys_hardware health.launch.py
+      ${GPS_TOPIC:+gps_topic:=${GPS_TOPIC}}
     restart: unless-stopped
 
   gps:
     <<: *robot
-    image: intel-sys-gps:latest
-    build:
-      context: ./docker
-      dockerfile: Dockerfile.gps
     profiles: [gps]
     devices:
       - "${GPS_DEVICE:-/dev/serial/by-id/usb-u-blox_AG_-_www.u-blox.com_u-blox_7_-_GPS_GNSS_Receiver-if00}:/dev/gps:rw"
