@@ -5,8 +5,22 @@
 # source of truth (the root filesystem stays read-only and identical on every card).
 CFG=/boot/firmware/module.txt
 BOOT=/boot/firmware
-MAC=$(cat /sys/class/net/eth0/address 2>/dev/null || echo 00:00:00:00:00:00)
+# eth0 is a USB adapter: it can appear seconds after this runs. Wait for it, or every
+# module would derive the same address from an all-zero MAC (seen: all at 169.254.0.0).
+MAC=""
+for i in $(seq 1 60); do
+  MAC=$(cat /sys/class/net/eth0/address 2>/dev/null)
+  [ -n "$MAC" ] && [ "$MAC" != 00:00:00:00:00:00 ] && break
+  MAC=""; sleep 0.5
+done
+if [ -z "$MAC" ]; then   # no eth0 after 30 s: derive from the Pi's serial (still unique)
+  S=$(awk '/^Serial/{print $3}' /proc/cpuinfo | tail -c 7)
+  MAC="02:00:00:${S:0:2}:${S:2:2}:${S:4:2}"
+  echo "module-boot: eth0 not found, using serial $MAC" > /dev/kmsg 2>/dev/null || true
+fi
 M5=$((16#$(echo $MAC | cut -d: -f5))); M6=$((16#$(echo $MAC | cut -d: -f6)))
+# 169.254.0.x and 169.254.255.x are reserved (RFC 3927)
+[ $M5 -eq 0 ] && M5=1; [ $M5 -eq 255 ] && M5=254
 id=""; flip=no; width=1280; height=960; fps=30; bitrate=2500000
 if [ -f "$CFG" ]; then
   while IFS='=' read -r k v; do
@@ -80,3 +94,4 @@ sed -e "s/@WIDTH@/$width/; s/@HEIGHT@/$height/; s/@FPS@/$fps/; s/@BITRATE@/$bitr
   /etc/mediamtx-cam.yml.in > /etc/mediamtx-cam.yml
 echo "module-boot: id=$id flip=$F ll=169.254.$M5.$M6" > /dev/kmsg 2>/dev/null || true
 [ -n "$RW" ] && { sync; mount -o remount,ro $BOOT; }
+exit 0

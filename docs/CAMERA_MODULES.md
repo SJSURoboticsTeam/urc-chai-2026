@@ -69,6 +69,14 @@ the laptop on port 1 (VLAN 10), then use `192.168.1.4x`.
   Afterwards `e2fsck -fp` fixed free-block counters debugfs left stale.
 - First SSH to a new host: use `-oStrictHostKeyChecking=accept-new` when scripting
   with SSH_ASKPASS, otherwise the host-key question gets the password and loops.
+- **All modules were at 169.254.0.0 (fixed 2026-12-05).** module-boot ran before the
+  USB ethernet adapter appeared, read no MAC and derived the address from zeros, so
+  every module claimed the same address. RTSP by name still worked (over IPv6), but
+  WebRTC in the browser failed ("peer connection closed") because MediaMTX offered
+  169.254.0.0. module-boot now waits up to 30 s for eth0 (fallback: Pi serial) and
+  exits 0. Applied to feet (verified: 169.254.48.242, correct WebRTC candidate).
+  **scout, module2 and the golden image still have the old script**: update them
+  (copy `image/module-boot.sh` + `.service` into `/media/root-ro`, reboot) and recapture.
 - Pi clocks are wrong (no RTC, no NTP): add time sync.
 - A raw image of scout (pre-flat) is in `~/pi-images/` on the operator Mac (not in git).
 
