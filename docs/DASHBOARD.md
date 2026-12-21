@@ -125,6 +125,10 @@ scripts/run --json | python3 ../scripts/voice_bridge.py 'http://<tailscale-ip>:8
 
 `scripts/dashboard_url.sh` prints the control link. The bridge posts each event to `/api/voice`, which needs the control token.
 
+### Voice on the Jetson (LED strip demo)
+
+A separate setup runs the microphone on the Jetson itself: the reSpeaker's XIAO plugged into the Jetson's USB, a `voice` container (ROS 2 Jazzy) and a `whisper-gpu` container (Whisper on the Orin GPU). Spoken commands and colors set the Pi Zero's LED strip (stop red, auto blue, follow green, come cyan, fetch orange, give purple). It does not feed this dashboard. Both containers restart on boot. Setup, ports and the network gotchas (the Pi stays on the Wi-Fi it joined at boot; NETGEAR31 isolates Wi-Fi clients, so use the hotspot) are in [audio_recog/docs/led.md](../audio_recog/docs/led.md) and [audio_recog/docs/respeaker.md](../audio_recog/docs/respeaker.md).
+
 ## Convention
 
 `/cmd_vel` +x is the sensor side (ROADMAP, "The front is the sensor side"), and `mecanum_controller` applies the flip. So the dashboard publishes unflipped (`DASHBOARD_LIDAR_FACES_REAR=0`, `DASHBOARD_SERVO_FLIP_FORWARD=0`). The tag servo and explorer directions have **not** been checked on the robot since that change: do a tethered test first. The dashboard's e-stop also sets `/e_stop`.
