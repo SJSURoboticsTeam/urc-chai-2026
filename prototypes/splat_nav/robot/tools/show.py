@@ -1,0 +1,7 @@
+import os,sys; sys.path.insert(0,os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from paths import *
+import sys,json,numpy as np,cv2; from planner import *; from ground_pose import mount
+D0=sys.argv[1].rstrip('/')+'/'; w=World(np.load(ATLAS+'living_room_grid.npz'),mount(.105)); w.L=np.load(D0+'map.npz')['L']; u=w.H//w.L.shape[0]; w.L=np.kron(w.L,np.ones((u,u))) if u>1 else w.L; j=json.load(open(D0+'log.json')); L=[q for q in j['log'] if q['pose']]; p=L[-1]['pose']; free,C,D=w.costmap(p); I=np.full((w.H,w.W,3),40,np.uint8); I[w.floor]=120; I[free]=(150,170,150); I[w.static]=(80,200,255); I[w.blocked()&~w.static]=(60,60,255)
+i0=w.ij([-4.1,-1.5]); i1=w.ij([.2,3.4]); i0=np.maximum(i0,0); I=I[i0[1]:i1[1],i0[0]:i1[0]]; sc=8; I=cv2.resize(I,None,fx=sc,fy=sc,interpolation=cv2.INTER_NEAREST); q=lambda x:tuple(int(v) for v in ((np.asarray(x)[:2]-w.lo)/w.rs-i0)*sc)
+if j['path']: P=np.array(j['path']); cv2.polylines(I,[np.array([q(a) for a in P])],False,(0,120,0),2); i=w.ij(P); d=D[i[:,1],i[:,0]]; print('route %.2f m, tightest clearance from robot centre %.0f cm (half width 10.7)'%(np.hypot(*np.diff(P,axis=0).T).sum(),100*d.min()),'at',P[d.argmin()].round(2))
+cv2.polylines(I,[np.array([q(a['pose']) for a in L])],False,(255,0,255),2); c,s=np.cos(p[2]),np.sin(p[2]); B=np.array([[.17,.107],[.17,-.107],[-.15,-.107],[-.15,.107]])@np.array([[c,s],[-s,c]])+p[:2]; cv2.polylines(I,[np.array([q(b) for b in B])],True,(255,0,0),2); cv2.circle(I,q((-2.72,2.5)),6,(0,255,0),2); cv2.circle(I,q((-1.07,-.8)),6,(255,255,0),2); cv2.imwrite(D0+'route.png',I[::-1])

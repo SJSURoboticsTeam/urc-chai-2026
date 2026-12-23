@@ -1,0 +1,2 @@
+"""Gate before moving: a route exists, no errors, LiDAR agrees."""
+import json,sys; L=json.load(open(sys.argv[1]+'/log.json'))['log']; o=[q for q in L if q['state']=='OUT' and q['left']]; bad=[q['why'] for q in L if 'ERROR' in q['why'] or 'PLANNER' in q['why'] or q['state']=='ABORT']; ok=len(o)>15 and not bad and o[-1]['lfit']>.5; print('CHECK','passed' if ok else 'FAILED: not driving',bad[:2] or ([q['why'] for q in L][-1])); sys.exit(not ok)
