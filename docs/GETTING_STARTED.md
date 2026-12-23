@@ -104,7 +104,8 @@ Foxglove's Diagnostics panel shows `robot_health`: stream rates and freshness, a
 - **The front is the sensor side.** `+x`, `/cmd_vel` forward and teleop forward point toward the L2 and the D435. The STM32's own convention is the opposite; `forward_is_sensor_side` in `stm32.launch.py` handles it in `mecanum_controller` and `odom_publisher`. The rear is blind: only the half the sensors face is seen.
 - **Who owns which transform.** Point-LIO (through its frame adapter) owns `odom→base_footprint`, planar; RTAB-Map owns `map→odom`. Nothing else publishes those transforms.
 - **Wheel odometry is integrated from commanded speeds**, not encoders. Don't treat it as ground truth; nothing fuses it.
-- **The URDF's sensor mounts are estimates** until the mechanical team sends measured values. Read mounts from TF rather than hard-coding them.
+- **The URDF's sensor mounts were measured on 2026-12-22** by localizing the robot against a phone-LiDAR scan of a room: the L2 to about 3 cm and 1°, the camera to about 2 cm. Measure them again whenever a sensor is moved. Read mounts from TF rather than hard-coding them.
+- **The L2 reads about 11.5 cm long** (2026-12-22, one room, 0.35–7 m). `/lidar/points` is not corrected for it; see the [roadmap](ROADMAP.md).
 
 ## Working on the code
 

@@ -218,11 +218,10 @@
     </visual>
   </link>
   <joint name="lidar_joint" type="fixed">
-    <!-- Tilt from measured gravity (2026-11-21). Front convention (2026-11-22) +x is the
-         sensor side. The L2 and the D435 sit together on that end with the L2 dome facing out
-         along +x, and mecanum_controller (forward_is_sensor_side) makes +vx drive that way.
-         Offsets are provisional until the mechanical team's measurements arrive. -->
-    <origin xyz="0.0959 0.0 0.1284" rpy="1.868822 -1.219393 1.308338"/>
+    <!-- Measured 2026-12-22 by ICP of L2 scans at four poses against the phone-LiDAR room map
+         (held-out poses within 3 cm, 0.6 deg). +x is the sensor side. The L2 also reads ranges
+         about 11.5 cm long; that is a range error, not part of this transform. -->
+    <origin xyz="0.1103 -0.0059 0.1154" rpy="1.54408 -1.21315 1.60175"/>
     <parent link="base_link"/>
     <child link="lidar_link"/>
   </joint>
@@ -257,7 +256,9 @@
     </collision>
   </link>
   <joint name="camera_joint" type="fixed">
-    <origin xyz="0.0288 0.0 0.2021" rpy="0 0 0"/>
+    <!-- Measured 2026-12-22 for the colour imager, height by ruler and floor plane, x/y from the
+         turn pivot (about 2 cm), pitch/roll from the floor plane. -->
+    <origin xyz="0.145 0.052 0.1" rpy="-0.00264 -0.00896 0"/>
     <parent link="base_link"/>
     <child link="camera_link"/>
   </joint>
